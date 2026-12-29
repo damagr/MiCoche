@@ -1,0 +1,45 @@
+package com.micoche
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun HomeScreen(garage: Garage, padding: PaddingValues, open: (Screen) -> Unit) {
+    val vehicle = garage.vehicles.first()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            { open(Screen.EditVehicle(vehicle)) },
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Text(garage.km?.let { km(it) } ?: "Sin kilómetros", style = MaterialTheme.typography.displaySmall)
+                Text(
+                    listOf(vehicle.make, vehicle.model, vehicle.year?.toString().orEmpty(), vehicle.plate)
+                        .filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { vehicle.fuel.label },
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
+        garage.refuels.lastOrNull()?.let {
+            SectionTitle("Último repostaje")
+            ItemCard(it.date.pretty(), euros(it.cents), it.summary()) { open(Screen.EditRefuel(it)) }
+        }
+    }
+}
