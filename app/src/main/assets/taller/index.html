@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Taller</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{height:100%;margin:0;background:#171513;overflow:hidden}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#msg{position:fixed;inset:0;display:grid;place-content:center;padding:24px;text-align:center;color:#b3aa9d;font:14px monospace;pointer-events:none}
+</style>
+<script type="importmap">{"imports":{"three":"./three/three.module.js"}}</script>
+<script>
+// La app llama a show() cuando cambia algo; puede hacerlo antes de que el coche haya cargado.
+const wanted={part:null,hot:'#ff6a3d',paint:'#f2f3f1'};
+function show(part,hot,paint){Object.assign(wanted,{part,hot,paint})}
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="msg">Abriendo el garaje…</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from './three/OrbitControls.js';
+import {GLTFLoader} from './three/GLTFLoader.js';
+
+const V=(x,y,z)=>new THREE.Vector3(x,y,z), msg=document.getElementById('msg');
+// Las claves son las de CarPart en la app. match: piezas que se iluminan · skip: las que cuelgan de ellas y no.
+// at/from: punto mirado y posición de la cámara.
+const PARTS={
+ ENGINE:{match:/^Engine/,at:V(0,.5,1.95),from:V(2.4,2.3,5)},
+ BRAKES:{match:/Brake(Disc|Pad)/,at:V(.95,.4,1.48),from:V(3.7,.95,2.8)},
+ TYRES:{match:/^Wheel(Front|Rear)[LR](_\d+)?$/,skip:/Brake|Rim/,at:V(.8,.4,1),from:V(4.2,.95,3.6)},
+ CABIN:{match:/^InteriorDash/,at:V(0,.65,1.5),from:V(-2.4,2.8,-1)},
+ WIPERS:{match:/^BodyWindshieldWipers/,at:V(.05,.88,1.4),from:V(-1.5,2.2,4.1)},
+ LIGHTS:{match:/^BodyHeadlights/,at:V(.2,.6,2.2),from:V(1.7,1.1,5.4)},
+ AXLES:{match:/^Axles/,at:V(0,.35,.1),from:V(5.2,1.8,2.2)}};
+const HOME={at:V(0,.5,.2),from:V(4.5,1.6,5.5)};
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+try{
+  const canvas=document.getElementById('view'), renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+  renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
+  const scene=new THREE.Scene(); scene.background=new THREE.Color('#100e0d'); scene.fog=new THREE.Fog('#100e0d',9,21);
+  const camera=new THREE.PerspectiveCamera(38,1,.1,60);
+  const controls=new OrbitControls(camera,canvas);
+  Object.assign(controls,{enableDamping:true,enablePan:false,minDistance:1.6,maxDistance:8.2,maxPolarAngle:1.52,autoRotate:!still,autoRotateSpeed:.7});
+  controls.target.copy(HOME.at);
+
+  const box=(parent,w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);parent.add(m);return m};
+  // Entorno que se refleja en la chapa: una nave oscura con tubos de luz.
+  { const env=new THREE.Scene(), glow=(c,k)=>new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(k)});
+    box(env,16,8,16,0,3,0,new THREE.MeshBasicMaterial({color:'#1b1918',side:THREE.BackSide}));
+    box(env,16,.1,16,0,-.9,0,glow('#2a2623',1));
+    for(const x of[-3.2,0,3.2]) box(env,.7,.1,9,x,4.6,0,glow('#fff4e6',11));
+    box(env,.1,1.6,7,-7.6,1.6,0,glow('#ff9a73',2.6)); box(env,.1,1.6,7,7.6,1.6,0,glow('#a9c8ff',2.2)); box(env,7,1.2,.1,0,1.8,7.6,glow('#fff4e6',2.4));
+    const pm=new THREE.PMREMGenerator(renderer); scene.environment=pm.fromScene(env,.02).texture; pm.dispose(); }
+
+  const noise=(base,spread,rep)=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),d=g.createImageData(256,256);
+    for(let i=0;i<d.data.length;i+=4){const k=(Math.random()-.5)*spread;base.forEach((b,j)=>d.data[i+j]=b+k);d.data[i+3]=255}
+    g.putImageData(d,0,0);g.globalAlpha=.16;for(let i=0;i<26;i++){const x=Math.random()*256,y=Math.random()*256,r=20+Math.random()*50,q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,i%2?'#000':'#776b60');q.addColorStop(1,'#0000');g.fillStyle=q;g.fillRect(0,0,256,256)}
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);t.colorSpace=THREE.SRGBColorSpace;return t};
+  const wall=new THREE.MeshStandardMaterial({map:noise([74,67,61],14,3),roughness:.95,envMapIntensity:.35}),
+    steel=new THREE.MeshStandardMaterial({color:'#34302d',roughness:.5,metalness:.7,envMapIntensity:.6}),
+    tube=new THREE.MeshBasicMaterial({color:new THREE.Color('#fff1df').multiplyScalar(2.2)}), coral=new THREE.MeshBasicMaterial({color:'#e08262'});
+  // Paredes, persiana, columnas, banco y tubos.
+  for(const[x,z,r]of[[0,-7.5,0],[0,7.5,Math.PI],[-7.5,0,Math.PI/2],[7.5,0,-Math.PI/2]]){
+    const side=new THREE.Group();side.position.set(x,0,z);side.rotation.y=r;scene.add(side);
+    box(side,15,5,.2,0,2.5,0,wall); box(side,15,.06,.06,0,1.05,.14,coral);
+    for(const c of[-7,-3.5,3.5,7]) box(side,.35,5,.35,c,2.5,.2,steel);
+    if(z) for(let i=0;i<17;i++) box(side,6,.17,.08,0,.12+i*.2,.16,steel);
+    else{ box(side,5.4,.08,.7,0,.95,.5,steel);box(side,5.2,.8,.6,0,.45,.5,wall);for(let i=0;i<9;i++)box(side,.1+.05*(i%3),.5+.12*(i%4),.05,-2+i*.5,1.9,.16,steel);}
+  }
+  box(scene,15,.1,15,0,4.6,0,new THREE.MeshStandardMaterial({color:'#1c1917',roughness:1,envMapIntensity:.1}));
+  for(const x of[-3.2,0,3.2]){box(scene,.16,.08,8,x,4.3,0,tube);box(scene,.4,.1,8.2,x,4.38,0,steel)}
+  // El suelo deja ver una copia invertida del coche: eso es el reflejo.
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(15,15),new THREE.MeshStandardMaterial({map:noise([30,27,25],8,4),roughness:.42,transparent:true,opacity:.8,envMapIntensity:.4}));
+  floor.rotation.x=-Math.PI/2;scene.add(floor);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(2.72,2.76,96),coral);ring.rotation.x=-Math.PI/2;ring.position.y=.004;scene.add(ring);
+  { const c=document.createElement('canvas');c.width=128;c.height=256;const g=c.getContext('2d');g.filter='blur(14px)';g.fillStyle='#000';g.fillRect(26,30,76,196);
+    const s=new THREE.Mesh(new THREE.PlaneGeometry(3.7,6),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,opacity:.85,depthWrite:false}));s.rotation.x=-Math.PI/2;s.position.set(0,.006,.24);scene.add(s); }
+  scene.add(new THREE.HemisphereLight('#ffe9d6','#2a211c',.5));
+  for(const[x,z,k]of[[2.5,4,60],[-2.5,-3.5,45]]){const l=new THREE.SpotLight('#fff0dd',k,14,.7,.8);l.position.set(x,4.3,z);l.target.position.set(0,.3,0);scene.add(l,l.target)}
+
+  const car=(await new GLTFLoader().loadAsync('coche.glb')).scene, meshes=[], paint=[];
+  scene.add(car);
+  car.traverse(o=>{ if(!o.isMesh)return;
+    const names=[];for(let n=o;n&&n!==car;n=n.parent)names.push(n.name);
+    const m=o.material=o.material.clone();
+    if(m.transmission>0||m.name==='Glass'){m.transmission=0;m.transparent=true;m.opacity=.28;m.color.set('#0c1013');m.roughness=.03;m.metalness=0}
+    if(m.name.startsWith('Paint 1')){m.map=null;m.iridescence=0;m.metalness=.15;m.roughness=.32;m.clearcoat=1;m.clearcoatRoughness=.03;paint.push(m)}
+    if(m.name.startsWith('Paint 2')){m.map=null;m.iridescence=0;m.color.set('#121314');m.metalness=.4;m.roughness=.3;m.clearcoat=1}
+    m.userData={opacity:m.opacity,transparent:m.transparent,emissive:m.emissive.clone(),power:m.emissiveIntensity,map:m.emissiveMap};
+    meshes.push({m,names,fade:1,hot:0}); });
+  const mirror=car.clone();mirror.scale.y*=-1;scene.add(mirror); // comparte los materiales: también se ilumina y se vuelve translúcido
+
+  let move=null, shown={part:null}, part=null;
+  function go(view){
+    controls.autoRotate=false;
+    const s=o=>new THREE.Spherical().setFromVector3(o), a=s(camera.position.clone().sub(controls.target)), b=s(view.from.clone().sub(view.at));
+    let turn=b.theta-a.theta;turn-=Math.round(turn/(2*Math.PI))*2*Math.PI;
+    move={t:still?1:0,a,b,turn,at0:controls.target.clone(),at1:view.at};
+  }
+  controls.addEventListener('start',()=>{move=null;controls.autoRotate=false});
+  const HOT=new THREE.Color();
+  function sync(){
+    if(wanted.paint!==shown.paint)paint.forEach(m=>m.color.set(wanted.paint));
+    if(wanted.hot!==shown.hot)HOT.set(wanted.hot);
+    if(wanted.part!==shown.part){part=PARTS[wanted.part]??null;go(part??HOME)}
+    shown={...wanted};
+  }
+
+  function size(){
+    const w=innerWidth,h=innerHeight;if(!w||!h)return;
+    renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(w,h,false);
+    camera.aspect=w/h;
+    camera.fov=THREE.MathUtils.clamp(46/camera.aspect,30,60); // que el coche entero quepa a lo ancho
+    camera.updateProjectionMatrix();
+  }
+  addEventListener('resize',size);size();
+  camera.position.copy(HOME.from);
+  const clock=new THREE.Clock();
+  renderer.setAnimationLoop(()=>{
+    sync();
+    const dt=Math.min(clock.getDelta(),.05);
+    if(move){ move.t=Math.min(1,move.t+dt/1.5);const k=move.t<.5?4*move.t**3:1-(-2*move.t+2)**3/2,{a,b}=move;
+      controls.target.lerpVectors(move.at0,move.at1,k);
+      camera.position.setFromSpherical(new THREE.Spherical(a.radius+(b.radius-a.radius)*k,a.phi+(b.phi-a.phi)*k,a.theta+move.turn*k)).add(controls.target);
+      if(move.t===1)move=null; }
+    controls.update();
+    const pulse=still?1:.75+.25*Math.sin(clock.elapsedTime*3.2), e=still?1:1-Math.exp(-dt*5);
+    for(const x of meshes){
+      const on=!!part&&x.names.some(n=>part.match.test(n))&&!(part.skip&&x.names.some(n=>part.skip.test(n)));
+      x.fade+=((part&&!on?.1:1)-x.fade)*e; x.hot+=((on?1:0)-x.hot)*e;
+      const u=x.m.userData, solid=x.fade>.985, clear=u.transparent||!solid, map=x.hot>.05?null:u.map;
+      x.m.opacity=u.opacity*x.fade; x.m.depthWrite=solid&&!u.transparent;
+      if(x.m.transparent!==clear||x.m.emissiveMap!==map){x.m.transparent=clear;x.m.emissiveMap=map;x.m.needsUpdate=true}
+      x.m.emissive.copy(u.emissive).multiplyScalar(u.power).lerp(HOT,x.hot);x.m.emissiveIntensity=1-x.hot*(1-.55*pulse);
+    }
+    renderer.render(scene,camera);
+  });
+  msg.remove();
+}catch(err){
+  console.error(err);msg.textContent='Este móvil no puede mostrar el coche en 3D. El resto del taller funciona igual.';
+}
+</script>
+</body>
+</html>

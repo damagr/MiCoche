@@ -3,6 +3,7 @@
 package com.micoche
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -19,6 +20,8 @@ import androidx.room.Transaction
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.Serializable
@@ -33,6 +36,19 @@ enum class Fuel(val label: String) {
     DIESEL("Diésel"),
     DIESEL_PREMIUM("Diésel premium"),
     GLP("GLP"),
+}
+
+enum class CarColor(val label: String, val hex: String) {
+    WHITE("Blanco", "#f2f3f1"),
+    SILVER("Plata", "#a9adb0"),
+    GREY("Gris", "#5d6266"),
+    BLACK("Negro", "#0c0d0f"),
+    RED("Rojo", "#a10f16"),
+    BLUE("Azul", "#123f8c"),
+    GREEN("Verde", "#1f4a33"),
+    YELLOW("Amarillo", "#e0a90f"),
+    ORANGE("Naranja", "#c9511c"),
+    BROWN("Marrón", "#4a3425"),
 }
 
 enum class DeadlineType(val label: String) {
@@ -54,6 +70,7 @@ data class Vehicle(
     val plate: String = "",
     val tankMl: Int? = null,
     val fuel: Fuel = Fuel.G95,
+    @ColumnInfo(defaultValue = "WHITE") val color: CarColor = CarColor.WHITE,
     val guid: String? = null,
 )
 
@@ -186,7 +203,7 @@ abstract class CarDao {
 
     @Upsert abstract suspend fun save(vehicle: Vehicle): Long
     @Upsert abstract suspend fun save(refuel: Refuel)
-    @Upsert abstract suspend fun save(service: Service)
+    @Upsert abstract suspend fun save(service: Service): Long
     @Upsert abstract suspend fun save(plan: ServicePlan)
     @Upsert abstract suspend fun save(deadline: Deadline)
     @Upsert abstract suspend fun save(parking: Parking)
@@ -236,9 +253,15 @@ abstract class CarDao {
     }
 }
 
+private val ADD_COLOR = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Vehicle ADD COLUMN color TEXT NOT NULL DEFAULT 'WHITE'")
+    }
+}
+
 @Database(
     entities = [Vehicle::class, Refuel::class, Service::class, ServicePlan::class, Deadline::class, Parking::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -251,7 +274,7 @@ abstract class CarDatabase : RoomDatabase() {
         /** Una sola instancia: la comparten la pantalla y los avisos en segundo plano. */
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, CarDatabase::class.java, "micoche.db")
-                .build().also { instance = it }
+                .addMigrations(ADD_COLOR).build().also { instance = it }
         }
     }
 }

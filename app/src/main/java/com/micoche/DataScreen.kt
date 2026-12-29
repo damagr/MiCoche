@@ -34,6 +34,11 @@ fun DataScreen(vm: CarViewModel, hasData: Boolean, onBack: () -> Unit) {
         SectionTitle("Fuelio")
         Text("Elige el archivo CSV de tu vehículo. Si ya lo importaste, solo se añaden los repostajes nuevos.")
         OutlinedButton({ fuelio.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Importar de Fuelio") }
+        SectionTitle("Créditos")
+        Text(
+            "Coche en 3D: Car Concept, de Eric Chadwick (DGG), con licencia CC BY 4.0 y colores modificados.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

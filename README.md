@@ -5,6 +5,7 @@ guardan solo en el móvil.
 
 - **Repostajes** con consumo de lleno a lleno. Se pueden rellenar con una foto del tique.
 - **Importación de Fuelio** desde su copia CSV (km y litros).
+- **Taller en 3D**: al tocar un mantenimiento, el coche gira y señala la parte de la que se trata.
 - **Mantenimiento** por km o por meses, y avisos de ITV, seguro e impuesto.
 - **Estadísticas** de consumo, precio y gasto.
 - **Dónde he aparcado**, con vuelta al coche en la app de mapas.
@@ -30,4 +31,4 @@ release, de la que se actualiza la propia app. El repositorio debe ser público 
 
 ## Licencia
 
-[MIT](LICENSE)
+[MIT](LICENSE). El coche en 3D (CC BY 4.0), three.js (MIT) y la letra JetBrains Mono (SIL OFL) tienen la suya: ver `licenses/`.

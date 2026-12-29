@@ -1,9 +1,12 @@
 package com.micoche
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -24,30 +27,72 @@ import java.time.LocalDate
 
 private val SERVICE_TYPES = listOf(
     "Aceite y filtro", "Filtro de aire", "Filtro de habitáculo", "Bujías", "Líquido de frenos", "Pastillas de freno",
-    "Neumáticos", "Batería", "Correa de distribución", "Revisión general", "Reparación",
+    "Neumáticos", "Suspensión", "Batería", "Correa de distribución", "Limpiaparabrisas", "Faros y luces", "Revisión general",
+    "Reparación",
 )
 private const val OTHER = "Otro…"
 
+/** Coche en 3D arriba; al tocar una tarjeta señala la parte del coche a la que se refiere. */
 @Composable
-fun ServiceList(garage: Garage, padding: PaddingValues, open: (Screen) -> Unit) {
+fun ServiceList(
+    garage: Garage,
+    padding: PaddingValues,
+    workshop: Workshop,
+    selection: String?,
+    onSelect: (String?) -> Unit,
+    open: (Screen) -> Unit,
+) {
     val today = remember { LocalDate.now() }
     val next = remember(garage) { nextServices(garage, today).sortedByDescending { it.urgency } }
-    LazyColumn(contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { AddTitle("Vencimientos") { open(Screen.EditDeadline(null)) } }
-        if (garage.deadlines.isEmpty()) item { Empty("Añade la ITV, el seguro o el impuesto y te avisaré antes de que venzan.") }
-        items(garage.deadlines, key = { "d${it.id}" }) { DeadlineCard(it, today) { open(Screen.EditDeadline(it)) } }
+    val focus = when (selection?.first()) {
+        'd' -> garage.deadlines.find { "d${it.id}" == selection }?.let { CarPart.of(it.title) to it.urgency(today) }
+        'p' -> next.find { "p${it.plan.id}" == selection }?.let { CarPart.of(it.plan.type) to it.urgency }
+        's' -> garage.services.find { "s${it.id}" == selection }
+            ?.let { (CarPart.of(it.type) ?: CarPart.of(it.notes)) to null }
+        else -> null
+    }
+    val card: @Composable (String, Screen, @Composable (Boolean, @Composable () -> Unit, () -> Unit) -> Unit) -> Unit =
+        { key, screen, content ->
+            val selected = key == selection
+            content(selected, { TextButton({ open(screen) }) { Text("Editar") } }) { onSelect(if (selected) null else key) }
+        }
 
-        item { AddTitle("Próximos mantenimientos") { open(Screen.EditPlan(null)) } }
-        if (next.isEmpty()) item { Empty("Indica cada cuántos km o meses toca cada cosa. Los intervalos están en el manual del coche.") }
-        items(next, key = { "p${it.plan.id}" }) { NextServiceCard(it, garage.km, today) { open(Screen.EditPlan(it.plan)) } }
+    Column(Modifier.padding(top = padding.calculateTopPadding())) {
+        WorkshopView(
+            workshop, garage.vehicles.first().color, focus?.first, focus?.second,
+            Modifier.fillMaxWidth().fillMaxHeight(0.38f),
+        )
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, padding.calculateBottomPadding()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { AddTitle("Vencimientos") { open(Screen.EditDeadline(null)) } }
+            if (garage.deadlines.isEmpty()) item { Empty("Añade la ITV, el seguro o el impuesto y te avisaré antes de que venzan.") }
+            items(garage.deadlines, key = { "d${it.id}" }) {
+                card("d${it.id}", Screen.EditDeadline(it)) { selected, edit, select ->
+                    DeadlineCard(it, today, selected, edit.takeIf { selected }, select)
+                }
+            }
 
-        item { AddTitle("Historial") { open(Screen.EditService(null)) } }
-        if (garage.services.isEmpty()) item { Empty("Apunta aquí los mantenimientos y reparaciones que hagas.") }
-        items(garage.services.asReversed(), key = { "s${it.id}" }) {
-            ItemCard(
-                it.type, if (it.cents > 0) euros(it.cents) else "",
-                listOf("${it.date.pretty()} · ${km(it.km)}", it.notes).filter(String::isNotEmpty).joinToString("\n"),
-            ) { open(Screen.EditService(it)) }
+            item { AddTitle("Próximos mantenimientos") { open(Screen.EditPlan(null)) } }
+            if (next.isEmpty()) item { Empty("Indica cada cuántos km o meses toca cada cosa. Los intervalos están en el manual del coche.") }
+            items(next, key = { "p${it.plan.id}" }) {
+                card("p${it.plan.id}", Screen.EditPlan(it.plan)) { selected, edit, select ->
+                    NextServiceCard(it, garage.km, today, selected, edit.takeIf { selected }, select)
+                }
+            }
+
+            item { AddTitle("Historial") { open(Screen.EditService(null)) } }
+            if (garage.services.isEmpty()) item { Empty("Apunta aquí los mantenimientos y reparaciones que hagas.") }
+            items(garage.services.asReversed(), key = { "s${it.id}" }) {
+                card("s${it.id}", Screen.EditService(it)) { selected, edit, select ->
+                    ItemCard(
+                        it.type, if (it.cents > 0) euros(it.cents) else "",
+                        listOf("${it.date.pretty()} · ${km(it.km)}", it.notes).filter(String::isNotEmpty).joinToString("\n"),
+                        selected = selected, actions = edit.takeIf { selected }, onClick = select,
+                    )
+                }
+            }
         }
     }
 }
@@ -55,31 +100,45 @@ fun ServiceList(garage: Garage, padding: PaddingValues, open: (Screen) -> Unit) 
 @Composable
 private fun AddTitle(text: String, onAdd: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        SectionTitle(text, Modifier.weight(1f))
         TextButton(onAdd) { Text("Añadir") }
     }
 }
 
 private val Urgency.label
     get() = when (this) {
-        Urgency.OK -> ""
-        Urgency.SOON -> "Pronto"
-        Urgency.OVERDUE -> "Pasado"
+        Urgency.OK -> "● Al día"
+        Urgency.SOON -> "◐ Pronto"
+        Urgency.OVERDUE -> "▲ Pasado"
     }
 
 @Composable
-fun DeadlineCard(deadline: Deadline, today: LocalDate, onClick: () -> Unit) {
+fun DeadlineCard(
+    deadline: Deadline,
+    today: LocalDate,
+    selected: Boolean = false,
+    actions: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val urgency = deadline.urgency(today)
     ItemCard(
         deadline.title, urgency.label, "${deadline.date.pretty()} (${daysText(deadline.date, today)})",
-        urgent = urgency == Urgency.OVERDUE, onClick = onClick,
+        urgent = urgency == Urgency.OVERDUE, selected = selected, actions = actions, onClick = onClick,
     )
 }
 
 @Composable
-fun NextServiceCard(next: NextService, currentKm: Int?, today: LocalDate, onClick: () -> Unit) = ItemCard(
-    next.plan.type, next.urgency.label, "${next.summary(currentKm, today)}\n${next.plan.interval()}",
-    urgent = next.urgency == Urgency.OVERDUE, onClick = onClick,
+fun NextServiceCard(
+    next: NextService,
+    currentKm: Int?,
+    today: LocalDate,
+    selected: Boolean = false,
+    actions: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) = ItemCard(
+    next.plan.type, if (next.last == null) "" else next.urgency.label,
+    "${next.summary(currentKm, today)}\n${next.plan.interval()}",
+    urgent = next.urgency == Urgency.OVERDUE, selected = selected, actions = actions, onClick = onClick,
 )
 
 /** Lista de tipos habituales, más los que ya haya usado, más uno libre. */
@@ -123,7 +182,7 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
         DateField("Fecha", date) { date = it }
         Field("Cuentakilómetros", km, { km = it }, keyboard = KeyboardType.Number, suffix = "km")
         Field("Coste", cost, { cost = it }, keyboard = KeyboardType.Decimal, suffix = "€", isError = cents == null)
-        Field("Notas", notes, { notes = it }, support = "Taller, marca del recambio, garantía…")
+        Field("Notas", notes, { notes = it }, support = "Taller, pieza cambiada, garantía…")
     }
 }
 

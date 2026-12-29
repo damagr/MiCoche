@@ -113,6 +113,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     fun current(garage: Garage) = garage.vehicles.find { it.id == vehicleId } ?: garage.vehicles.firstOrNull()
 
     fun select(id: Long) {
+        selection = null
         vehicleId = id
         prefs.edit { putLong("vehicle", id) }
     }
@@ -132,7 +133,16 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     fun save(refuel: Refuel) = change { dao.save(refuel) }
     fun delete(refuel: Refuel) = change { dao.delete(refuel) }
 
-    fun save(service: Service) = change { dao.save(service) }
+    /** Tarjeta elegida en el taller: "d", "p" o "s" (vencimiento, intervalo o historial) y su id. */
+    var selection by mutableStateOf<String?>(null)
+
+    /** Al guardar, el taller enseña la parte del coche que se ha tocado. */
+    fun save(service: Service) = change {
+        val id = dao.save(service)
+        selection = "s${if (service.id == 0L) id else service.id}"
+        tab = Tab.SERVICES
+    }
+
     fun delete(service: Service) = change { dao.delete(service) }
 
     fun save(plan: ServicePlan) = change {

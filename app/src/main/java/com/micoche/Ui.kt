@@ -2,6 +2,7 @@ package com.micoche
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -26,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -205,8 +208,22 @@ fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 
 /** Tarjeta con título, texto a la derecha y detalle debajo. */
 @Composable
-fun ItemCard(title: String, end: String, detail: String, modifier: Modifier = Modifier, urgent: Boolean = false, onClick: () -> Unit) {
-    Card(onClick, modifier.fillMaxWidth()) {
+fun ItemCard(
+    title: String,
+    end: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+    urgent: Boolean = false,
+    selected: Boolean = false,
+    actions: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedCard(
+        onClick, modifier.fillMaxWidth(),
+        colors = CardDefaults.outlinedCardColors(if (selected) colors.secondaryContainer else colors.surfaceContainerLow),
+        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -223,18 +240,30 @@ fun ItemCard(title: String, end: String, detail: String, modifier: Modifier = Mo
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            actions?.invoke()
         }
     }
 }
 
+/** Tarjeta sin acción, con el mismo borde que [ItemCard]. */
 @Composable
-fun SectionTitle(text: String) =
-    Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleLarge)
+fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = OutlinedCard(
+    modifier,
+    colors = CardDefaults.outlinedCardColors(MaterialTheme.colorScheme.surfaceContainerLow),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    content = content,
+)
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) = Row(modifier.padding(top = 8.dp)) {
+    Text("> ", Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+    Text(text, style = MaterialTheme.typography.titleLarge)
+}
 
 @Composable
 fun Empty(text: String) = Text(
     text,
-    Modifier.fillMaxWidth().padding(vertical = 16.dp),
-    style = MaterialTheme.typography.bodyLarge,
+    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    style = MaterialTheme.typography.bodyMedium,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
 )

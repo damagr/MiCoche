@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,7 +62,7 @@ fun ChartCard(title: String, points: List<ChartPoint>, bars: Boolean, format: (D
     val measurer = rememberTextMeasurer()
     val ticks = remember(points) { niceTicks(if (bars) 0.0 else points.minOf { it.value }, points.maxOf { it.value }) }
 
-    Card(Modifier.fillMaxWidth()) {
+    Panel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(format(shown.value), style = MaterialTheme.typography.headlineSmall)
@@ -133,7 +132,7 @@ fun ChartCard(title: String, points: List<ChartPoint>, bars: Boolean, format: (D
                     if (selected != null) {
                         drawLine(colors.outline, Offset(center.x, top), Offset(center.x, bottom), 1.dp.toPx())
                     }
-                    drawCircle(colors.surfaceContainerHighest, 6.dp.toPx(), center)
+                    drawCircle(colors.surfaceContainerLow, 6.dp.toPx(), center)
                     drawCircle(colors.primary, 4.dp.toPx(), center)
                 }
 

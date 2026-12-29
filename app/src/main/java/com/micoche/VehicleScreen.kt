@@ -18,6 +18,8 @@ fun VehicleForm(vehicle: Vehicle?, onBack: () -> Unit, onSave: (Vehicle) -> Unit
     var tank by rememberSaveable { mutableStateOf(initial.tankMl?.let { scaledText(it, 3) }.orEmpty()) }
     var fuel by rememberSaveable { mutableStateOf(initial.fuel) }
 
+    var color by rememberSaveable { mutableStateOf(initial.color) }
+
     SubScreen(
         if (vehicle == null) "Nuevo vehículo" else "Editar vehículo",
         onBack,
@@ -25,7 +27,7 @@ fun VehicleForm(vehicle: Vehicle?, onBack: () -> Unit, onSave: (Vehicle) -> Unit
             onSave(
                 initial.copy(
                     name = name.trim(), make = make.trim(), model = model.trim(), year = year.toIntOrNull(),
-                    plate = plate.trim().uppercase(), tankMl = parseScaled(tank, 3), fuel = fuel,
+                    plate = plate.trim().uppercase(), tankMl = parseScaled(tank, 3), fuel = fuel, color = color,
                 ),
             )
         },
@@ -40,5 +42,6 @@ fun VehicleForm(vehicle: Vehicle?, onBack: () -> Unit, onSave: (Vehicle) -> Unit
         Field("Matrícula", plate, { plate = it })
         Field("Depósito", tank, { tank = it }, keyboard = KeyboardType.Decimal, suffix = "L")
         Choice("Combustible", fuel, Fuel.entries, Fuel::label) { fuel = it }
+        Choice("Color", color, CarColor.entries, CarColor::label) { color = it }
     }
 }

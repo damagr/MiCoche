@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -31,7 +30,7 @@ fun ParkingCard(vm: CarViewModel, vehicle: Vehicle, parking: Parking?) {
     val park = rememberLocationRequest { granted ->
         if (granted) vm.park(vehicle.id) else vm.message = "Hace falta el permiso de ubicación para guardar dónde aparcas."
     }
-    Card(Modifier.fillMaxWidth()) {
+    Panel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Aparcamiento", style = MaterialTheme.typography.titleMedium)
             if (parking == null) {

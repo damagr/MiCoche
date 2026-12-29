@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -93,7 +92,7 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
         }
 
         SectionTitle("Resumen por años")
-        Card(Modifier.fillMaxWidth()) {
+        Panel(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 YearRow("Año", "km", "Litros", "Gasto")
                 HorizontalDivider()
@@ -122,7 +121,7 @@ private fun YearRow(year: String, km: String, liters: String, spend: String) {
 
 @Composable
 fun Tile(label: String, value: String?, unit: String, modifier: Modifier) {
-    Card(modifier) {
+    Panel(modifier) {
         Column(Modifier.padding(16.dp)) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value ?: "–", style = MaterialTheme.typography.headlineMedium)

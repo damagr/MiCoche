@@ -1,5 +1,6 @@
 package com.micoche
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,10 +29,11 @@ fun HomeScreen(vm: CarViewModel, garage: Garage, padding: PaddingValues, open: (
             { open(Screen.EditVehicle(vehicle)) },
             Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.primaryContainer,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
         ) {
             Column(Modifier.padding(20.dp)) {
-                Text(garage.km?.let { km(it) } ?: "Sin kilómetros", style = MaterialTheme.typography.displaySmall)
+                Text(garage.km?.let { km(it) } ?: "Sin kilómetros", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
                 Text(
                     listOf(vehicle.make, vehicle.model, vehicle.year?.toString().orEmpty(), vehicle.plate)
                         .filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { vehicle.fuel.label },

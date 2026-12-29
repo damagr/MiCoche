@@ -3,6 +3,25 @@ package com.micoche
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
+/** Partes que el taller sabe señalar en el coche. Los nombres los usa también assets/taller/index.html. */
+enum class CarPart(words: String) {
+    CABIN("habit[aá]culo|polen|salpicadero|aire acondicionado|climatizador"),
+    WIPERS("limpiaparabrisas|escobilla"),
+    LIGHTS("faro|luz|luces|bombilla"),
+    BRAKES("freno|pastilla|disco"),
+    TYRES("neum[aá]tico|rueda|pinchazo|equilibrado"),
+    AXLES("suspensi[oó]n|amortiguador|eje\\b|ejes\\b|alineaci[oó]n|alineado|direcci[oó]n"),
+    ENGINE("motor|aceite|filtro|buj[ií]a|bater[ií]a|correa|embrague|refrigerante|anticongelante|inyector|turbo"),
+    ;
+
+    private val pattern = Regex("\\b(?:$words)", RegexOption.IGNORE_CASE)
+
+    companion object {
+        /** La primera que se mencione en [text], o null si no se sabe cuál es. */
+        fun of(text: String) = entries.firstOrNull { it.pattern.containsMatchIn(text) }
+    }
+}
+
 enum class Urgency { OK, SOON, OVERDUE }
 
 private const val SOON_KM = 1000

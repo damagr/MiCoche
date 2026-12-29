@@ -62,6 +62,7 @@ private fun App(vm: CarViewModel) {
     val vehicle = vm.current(all)
     val garage = remember(all, vehicle) { vehicle?.let(all::only) }
     val context = LocalContext.current
+    val workshop = rememberWorkshop()
     val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         if (!granted) vm.message = "Sin el permiso de notificaciones solo verás los avisos al abrir la app."
     }
@@ -88,7 +89,7 @@ private fun App(vm: CarViewModel) {
         }
         Screen.Data -> DataScreen(vm, garage != null, back)
         is Screen.ImportFuelio -> FuelioPreview(screen.export, back) { vm.importFuelio(screen.export, it) }
-        Screen.Tabs -> if (garage == null) Welcome(vm) else Tabs(vm, all, garage)
+        Screen.Tabs -> if (garage == null) Welcome(vm) else Tabs(vm, all, garage, workshop)
     }
 
     vm.message?.let {
@@ -142,7 +143,7 @@ private val Tab.icon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Tabs(vm: CarViewModel, all: Garage, garage: Garage) {
+private fun Tabs(vm: CarViewModel, all: Garage, garage: Garage, workshop: Workshop) {
     BackHandler(vm.tab != Tab.HOME) { vm.tab = Tab.HOME }
     Scaffold(
         topBar = { 
@@ -175,7 +176,7 @@ private fun Tabs(vm: CarViewModel, all: Garage, garage: Garage) {
         when (vm.tab) {
             Tab.HOME -> HomeScreen(vm, garage, padding) { vm.screen = it }
             Tab.REFUELS -> RefuelList(garage, padding) { vm.screen = Screen.EditRefuel(it) }
-            Tab.SERVICES -> ServiceList(garage, padding) { vm.screen = it }
+            Tab.SERVICES -> ServiceList(garage, padding, workshop, vm.selection, { vm.selection = it }) { vm.screen = it }
             Tab.STATS -> StatsScreen(garage, padding)
             Tab.STATIONS -> StationsScreen(vm, garage.vehicles.first().fuel, padding)
         }
