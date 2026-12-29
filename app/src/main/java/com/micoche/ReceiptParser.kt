@@ -67,7 +67,7 @@ fun parseReceipt(rows: List<String>): Receipt {
 
 private operator fun Regex.contains(text: String) = containsMatchIn(text)
 
-private fun findDate(row: String): LocalDate? {
+fun findDate(row: String): LocalDate? {
     val (day, month, year) = DATE.find(row)?.destructured ?: return null
     return try {
         LocalDate.of(if (year.length == 2) 2000 + year.toInt() else year.toInt(), month.toInt(), day.toInt())

@@ -240,7 +240,7 @@ abstract class CarDao {
 
     @Upsert abstract suspend fun save(vehicle: Vehicle): Long
     @Upsert abstract suspend fun save(refuel: Refuel)
-    @Upsert abstract suspend fun save(service: Service): Long
+    @Upsert abstract suspend fun save(services: List<Service>): List<Long>
     @Upsert abstract suspend fun save(plan: ServicePlan)
     @Upsert abstract suspend fun save(deadline: Deadline)
     @Upsert abstract suspend fun save(parking: Parking)
@@ -254,7 +254,7 @@ abstract class CarDao {
 
     @Transaction
     open suspend fun renew(done: List<Service>, next: Deadline) {
-        done.forEach { save(it) }
+        save(done)
         save(next)
     }
 

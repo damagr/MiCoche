@@ -2,6 +2,7 @@ package com.micoche
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -165,7 +167,7 @@ private fun TypePicker(type: String, used: List<String>, onChange: (String) -> U
 private fun Garage.types() = services.map { it.type } + plans.map { it.type }
 
 @Composable
-fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (Service) -> Unit, onDelete: (Service) -> Unit) {
+fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (List<Service>) -> Unit, onDelete: (Service) -> Unit) {
     var type by rememberSaveable { mutableStateOf(service?.type ?: SERVICE_TYPES.first()) }
     var date by rememberSaveable { mutableStateOf(service?.date ?: LocalDate.now()) }
     var km by rememberSaveable { mutableStateOf((service?.km ?: garage.km)?.toString().orEmpty()) }
@@ -173,6 +175,9 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
     var notes by rememberSaveable { mutableStateOf(service?.notes.orEmpty()) }
     var photos by rememberSaveable { mutableStateOf(service?.photos.orEmpty()) }
     var copying by remember { mutableStateOf(false) }
+    // Lo demás que trae la factura, y lo que de ello se va a apuntar.
+    var others by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var also by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val kmValue = km.toIntOrNull()
     val cents = if (cost.isBlank()) 0 else parseScaled(cost, 2)
 
@@ -181,15 +186,53 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
         onBack,
         onSave = {
             if (kmValue != null && cents != null) {
+                val main = Service(service?.id ?: 0, garage.vehicles.first().id, type.trim(), date, kmValue, cents, notes.trim(), photos)
+                // El coste va entero en el primero, para no contarlo dos veces.
                 onSave(
-                    Service(service?.id ?: 0, garage.vehicles.first().id, type.trim(), date, kmValue, cents, notes.trim(), photos),
+                    listOf(main) + (also - main.type).map {
+                        main.copy(id = 0, type = it, cents = 0, notes = "En la misma factura que «${main.type}»")
+                    },
                 )
             }
         },
         canSave = type.isNotBlank() && kmValue != null && cents != null && !copying,
         onDelete = service?.let { { onDelete(it) } },
     ) {
+        if (service == null) {
+            InvoicePicker({ copying = it }) { invoice, pages ->
+                photos = photos + pages
+                if (invoice.isEmpty) {
+                    "No he encontrado los datos, pero la factura queda adjunta. Rellena el resto a mano."
+                } else {
+                    invoice.types.firstOrNull()?.let { type = it }
+                    others = invoice.types.drop(1)
+                    also = others
+                    invoice.date?.let { date = it }
+                    // Si no trae los km, los que tendría el coche ese día.
+                    (invoice.km ?: invoice.date?.let { estimatedKm(garage, it) })?.let { km = it.toString() }
+                    invoice.cents?.let { cost = scaledText(it, 2) }
+                    if (notes.isBlank()) notes = invoice.shop
+                    val missing = listOfNotNull(
+                        "el tipo".takeIf { invoice.types.isEmpty() }, "la fecha".takeIf { invoice.date == null },
+                        "los km (son aproximados)".takeIf { invoice.km == null }, "el total".takeIf { invoice.cents == null },
+                    )
+                    when {
+                        missing.isNotEmpty() -> "Revisa los datos. No he encontrado ${missing.joinToString(", ")}."
+                        !invoice.isSure -> "Revisa los datos, sobre todo el total: no he podido comprobarlo con el IVA."
+                        else -> "Revisa los datos antes de guardar."
+                    }
+                }
+            }
+        }
         TypePicker(type, garage.types()) { type = it }
+        if (others.isNotEmpty()) {
+            Text("La factura también trae esto. Lo marcado se apunta aparte, sin repetir el coste:")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                others.forEach {
+                    FilterChip(it in also, { also = if (it in also) also - it else also + it }, { Text(it) })
+                }
+            }
+        }
         DateField("Fecha", date) { date = it }
         Field("Cuentakilómetros", km, { km = it }, keyboard = KeyboardType.Number, suffix = "km")
         Field("Coste", cost, { cost = it }, keyboard = KeyboardType.Decimal, suffix = "€", isError = cents == null)

@@ -3,10 +3,14 @@ package com.micoche
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import androidx.core.graphics.createBitmap
 import androidx.exifinterface.media.ExifInterface
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -24,6 +28,8 @@ import java.util.concurrent.ExecutionException
 import kotlin.math.roundToInt
 
 private const val TEXT_SIZE = 5_000
+private const val INVOICE_SIZE = 3_000
+private const val MAX_PAGES = 5
 private const val SEGMENTS_SIZE = 2_000f
 
 private fun folder(context: Context) = File(context.cacheDir, "receipts")
@@ -64,6 +70,53 @@ fun readPhotos(context: Context, images: List<Uri>, lastKm: (LocalDate) -> Int?)
         throw IOException(e)
     } finally {
         recognizer.close()
+    }
+}
+
+/** Lee la factura de un taller, en foto o PDF, y guarda sus páginas como imágenes. Devuelve también sus nombres. */
+fun readInvoice(context: Context, file: Uri, today: LocalDate): Pair<Invoice, List<String>> {
+    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    try {
+        val pages = if (context.contentResolver.getType(file) == "application/pdf") pdfPages(context, file)
+        else sequenceOf(loadPhoto(context, file, TEXT_SIZE))
+        val rows = mutableListOf<String>()
+        val names = pages.map { page ->
+            rows += toRows(recognizer.read(page))
+            savePhoto(context, page)
+        }.toList()
+        return parseInvoice(rows, today) to names
+    } catch (e: ExecutionException) {
+        throw IOException(e)
+    } catch (e: SecurityException) { // también los PDF con contraseña
+        throw IOException(e)
+    } finally {
+        recognizer.close()
+    }
+}
+
+/** De una en una, para no tener todas en memoria. */
+private fun pdfPages(context: Context, file: Uri) = sequence {
+    // El lector de PDF necesita un archivo de verdad, y los de la nube no lo son.
+    val copy = File.createTempFile("factura", ".pdf", context.cacheDir)
+    try {
+        val input = context.contentResolver.openInputStream(file) ?: throw IOException("No se puede abrir el PDF")
+        input.use { from -> copy.outputStream().use { from.copyTo(it) } }
+        ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            PdfRenderer(descriptor).use { pdf ->
+                for (i in 0 until minOf(pdf.pageCount, MAX_PAGES)) {
+                    val bitmap = pdf.openPage(i).use { page ->
+                        val scale = INVOICE_SIZE.toFloat() / maxOf(page.width, page.height)
+                        createBitmap((page.width * scale).roundToInt(), (page.height * scale).roundToInt()).also {
+                            it.eraseColor(Color.WHITE)
+                            page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                        }
+                    }
+                    yield(Photo(bitmap, 0, null))
+                }
+            }
+        }
+    } finally {
+        copy.delete()
     }
 }
 

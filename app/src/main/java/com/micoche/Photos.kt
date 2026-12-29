@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.TakePicture
@@ -60,6 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 import java.util.UUID
 
 private const val PHOTO_SIZE = 2_000
@@ -75,11 +77,14 @@ fun photoFolder(context: Context) = File(context.noBackupFilesDir, "fotos").appl
 
 /** Guarda una copia derecha y reducida, que se conserva aunque se borre la de la galería. Devuelve su nombre. */
 fun savePhoto(context: Context, image: Uri): String {
-    val photo = try {
-        loadPhoto(context, image, 2 * PHOTO_SIZE)
+    try {
+        return savePhoto(context, loadPhoto(context, image, 2 * PHOTO_SIZE))
     } catch (e: SecurityException) {
         throw IOException(e)
     }
+}
+
+fun savePhoto(context: Context, photo: Photo): String {
     val bitmap = photo.bitmap
     val scale = minOf(1f, PHOTO_SIZE.toFloat() / maxOf(bitmap.width, bitmap.height))
     val matrix = Matrix().apply {
@@ -167,6 +172,59 @@ private fun PhotoViewer(name: String, onClose: () -> Unit) {
             TextButton(onClose, Modifier.align(Alignment.TopEnd).safeDrawingPadding()) { Text("Cerrar") }
         }
     }
+}
+
+/** Botones para rellenar un mantenimiento con su factura. [onBusy] avisa mientras se lee. */
+@Composable
+fun InvoicePicker(onBusy: (Boolean) -> Unit, onRead: (Invoice, List<String>) -> String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("") }
+
+    fun read(file: Uri) {
+        busy = true
+        onBusy(true)
+        scope.launch {
+            status = try {
+                val (invoice, photos) = withContext(Dispatchers.IO) {
+                    readInvoice(context, file, LocalDate.now()).also { deleteCameraPhotos(context) }
+                }
+                onRead(invoice, photos)
+            } catch (_: IOException) {
+                "No se ha podido abrir la factura."
+            }
+            busy = false
+            onBusy(false)
+        }
+    }
+
+    val document = rememberLauncherForActivityResult(OpenDocument()) { it?.let(::read) }
+    val camera = rememberLauncherForActivityResult(TakePicture()) { if (it) read(cameraPhoto(context, CAMERA_INDEX)) }
+
+    SectionTitle("Rellenar con la factura")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            {
+                try {
+                    camera.launch(cameraPhoto(context, CAMERA_INDEX))
+                } catch (_: ActivityNotFoundException) {
+                    status = "No hay ninguna aplicación de cámara."
+                }
+            },
+            Modifier.weight(1f), enabled = !busy,
+        ) {
+            AppIcon(R.drawable.ic_camera, null)
+            Text("Hacer foto", Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton({ document.launch(arrayOf("application/pdf", "image/*")) }, Modifier.weight(1f), enabled = !busy) {
+            Text("PDF o imagen")
+        }
+    }
+    Text(
+        if (busy) "Leyendo la factura…" else status.ifEmpty { "Se lee en el móvil, sin enviarla a ningún sitio. Quedará adjunta." },
+        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 /** Imágenes de un formulario, de la cámara o de la galería. [onBusy] avisa mientras se copian. */

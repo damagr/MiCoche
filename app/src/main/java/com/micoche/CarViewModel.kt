@@ -158,9 +158,9 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     var selection by mutableStateOf<String?>(null)
 
     /** Al guardar, el taller enseña la parte del coche que se ha tocado. */
-    fun save(service: Service) = change {
-        val id = dao.save(service)
-        selection = "s${if (service.id == 0L) id else service.id}"
+    fun save(services: List<Service>) = change {
+        val ids = dao.save(services)
+        selection = "s${services.first().id.takeIf { it != 0L } ?: ids.first()}"
         tab = Tab.SERVICES
     }
 
