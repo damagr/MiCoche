@@ -1,10 +1,29 @@
 # MiCoche
 
-App nativa de Android en Kotlin con Jetpack Compose.
+App de Android para llevar el control de tus coches: repostajes, mantenimiento, vencimientos y gastos. Los datos se
+guardan solo en el móvil.
 
-Requiere JDK 21 y el SDK de Android 37. Android 8.0 (API 26) o superior en el móvil.
+- **Repostajes** con consumo de lleno a lleno. Se pueden rellenar con una foto del tique.
+- **Importación de Fuelio** desde su copia CSV (km y litros).
+- **Mantenimiento** por km o por meses, y avisos de ITV, seguro e impuesto.
+- **Estadísticas** de consumo, precio y gasto.
+- **Dónde he aparcado**, con vuelta al coche en la app de mapas.
+- **Gasolineras baratas** con los precios del Ministerio.
+- **Copia de seguridad** en un archivo.
+
+## Compilar
+
+Requiere JDK 21 y el SDK de Android 37. Funciona desde Android 8.0.
 
 ```bash
-./gradlew assembleDebug   # genera app/build/outputs/apk/debug/app-debug.apk
-./gradlew installDebug    # lo instala en el móvil conectado
+./gradlew testDebugUnitTest   # pruebas
+./gradlew installDebug        # instala en el móvil conectado
 ```
+
+## Publicar
+
+Sube `appVersion` en `app/build.gradle.kts` y haz push a `main`: GitHub Actions pasa las pruebas, firma el APK y crea la
+release, de la que se actualiza la propia app. El repositorio debe ser público y necesita dos secretos:
+
+- `KEYSTORE_BASE64`: el almacén de claves en base64. El alias debe ser `micoche`.
+- `KEYSTORE_PASSWORD`: su contraseña, la misma para la clave.

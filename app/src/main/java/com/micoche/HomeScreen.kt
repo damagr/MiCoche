@@ -39,6 +39,13 @@ fun HomeScreen(vm: CarViewModel, garage: Garage, padding: PaddingValues, open: (
                 )
             }
         }
+        vm.updateState?.let { state ->
+            ItemCard(
+                "MiCoche ${state.update.version}",
+                if (state.downloading) "Descargando…" else "Actualizar",
+                if (state.failed) "No se ha podido descargar. Toca para reintentarlo." else "Hay una versión nueva.",
+            ) { if (!state.downloading) vm.installUpdate() }
+        }
         val deadlines = garage.deadlines.filter { it.urgency(today) != Urgency.OK }
         val services = nextServices(garage, today).filter { it.urgency != Urgency.OK }
         if (deadlines.isNotEmpty() || services.isNotEmpty()) {

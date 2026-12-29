@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -143,7 +145,10 @@ private fun PickerField(label: String, value: String, @DrawableRes icon: Int, mo
             label = { Text(label) },
             trailingIcon = { AppIcon(icon, null) },
         )
-        Box(Modifier.matchParentSize().clickable(role = Role.Button, onClickLabel = "Cambiar $label", onClick = onClick))
+        Box(
+            Modifier.matchParentSize().semantics { contentDescription = "$label: $value" }
+                .clickable(role = Role.Button, onClickLabel = "Cambiar", onClick = onClick),
+        )
     }
 }
 
