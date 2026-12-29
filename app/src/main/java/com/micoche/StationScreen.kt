@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -24,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -41,19 +44,22 @@ fun StationsScreen(vm: CarViewModel, carFuel: Fuel, padding: PaddingValues) {
     var fuel by rememberSaveable(carFuel) { mutableStateOf(carFuel) }
     var byPrice by rememberSaveable { mutableStateOf(true) }
     var radius by rememberSaveable { mutableIntStateOf(10) }
-    var town by rememberSaveable { mutableStateOf("") }
+    val town = vm.town
+    val onlyFavorites = state.search == StationSearch.FAVORITES
     LaunchedEffect(Unit) {
         if (state.list == null && !state.loading) {
-            if (canLocate(context)) vm.loadNearby() else if (state.province != null) vm.loadProvince(state.province)
+            vm.reloadStations(canLocate(context))
         }
     }
 
-    val shown = remember(state, fuel, byPrice, radius, town) {
+    val shown = remember(state, fuel, byPrice, radius, town, vm.favorites) {
         val here = state.here
         val near = state.list?.stations.orEmpty().filter { fuel in it.prices }
             .map { it to here?.let { (lat, lon) -> distanceKm(lat, lon, it.latitude, it.longitude) } }
             .filter { (station, distance) ->
-                if (distance != null) distance <= radius else station.town.contains(town.trim(), ignoreCase = true)
+                if (onlyFavorites) station.id in vm.favorites
+                else if (distance != null) distance <= radius
+                else station.town.contains(town.trim(), ignoreCase = true)
             }
         val order = if (byPrice || here == null) {
             compareBy<Pair<Station, Double?>>({ it.first.prices[fuel] }, { it.second })
@@ -67,8 +73,14 @@ fun StationsScreen(vm: CarViewModel, carFuel: Fuel, padding: PaddingValues) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(locate, Modifier.fillMaxWidth(), enabled = !state.loading) { Text("Buscar cerca de mí") }
+                if (vm.favorites.isNotEmpty() || onlyFavorites) {
+                    OutlinedButton(vm::loadFavorites, Modifier.fillMaxWidth(), enabled = !state.loading) {
+                        AppIcon(R.drawable.ic_star, null)
+                        Text("Mis favoritas (${vm.favorites.size})", Modifier.padding(start = 8.dp))
+                    }
+                }
                 Choice(
-                    "Provincia", state.province, (1..PROVINCES.size).sortedBy { PROVINCES[it - 1].removePrefix("Á") },
+                    "Provincia", state.province.takeIf { !onlyFavorites }, (1..PROVINCES.size).sortedBy { PROVINCES[it - 1].removePrefix("Á") },
                     { it?.let { code -> PROVINCES[code - 1] } ?: "Elegir" },
                 ) { it?.let(vm::loadProvince) }
                 if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -82,21 +94,26 @@ fun StationsScreen(vm: CarViewModel, carFuel: Fuel, padding: PaddingValues) {
                             RADII.forEach { FilterChip(radius == it, { radius = it }, { Text("$it km") }) }
                             FilterChip(!byPrice, { byPrice = !byPrice }, { Text("Más cercanas") })
                         }
-                    } else {
-                        Field("Filtrar por municipio", town, { town = it })
+                    } else if (!onlyFavorites) {
+                        Field("Filtrar por municipio", town, vm::filterTown)
                     }
                     Text(
                         "${fuel.label} · datos del Ministerio, ${state.list.date}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (shown.isEmpty()) Empty("No hay gasolineras con ${fuel.label.lowercase()} con estos filtros.")
+                    if (shown.isEmpty()) {
+                        Empty(
+                            if (onlyFavorites && vm.favorites.isEmpty()) "No tienes favoritas. Toca la estrella de una gasolinera para guardarla."
+                            else "No hay gasolineras con ${fuel.label.lowercase()} con estos filtros.",
+                        )
+                    }
                 }
             }
         }
         items(shown.take(MAX_SHOWN), key = { it.first.id }) { (station, distance) ->
             StationCard(
-                station, fuel, distance,
+                station, fuel, distance, station.id in vm.favorites, { vm.toggleFavorite(station) },
                 onMap = {
                     if (!openMap(context, station.latitude, station.longitude, station.name)) vm.message = NO_MAPS
                 },
@@ -114,7 +131,15 @@ fun StationsScreen(vm: CarViewModel, carFuel: Fuel, padding: PaddingValues) {
 const val NO_MAPS = "No hay ninguna aplicación de mapas instalada."
 
 @Composable
-private fun StationCard(station: Station, fuel: Fuel, distance: Double?, onMap: () -> Unit, onRefuel: () -> Unit) {
+private fun StationCard(
+    station: Station,
+    fuel: Fuel,
+    distance: Double?,
+    favorite: Boolean,
+    onFavorite: () -> Unit,
+    onMap: () -> Unit,
+    onRefuel: () -> Unit,
+) {
     Panel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -135,9 +160,16 @@ private fun StationCard(station: Station, fuel: Fuel, distance: Double?, onMap: 
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onMap) { Text("Cómo llegar") }
                 TextButton(onRefuel) { Text("Repostar aquí") }
+                Spacer(Modifier.weight(1f))
+                IconToggleButton(favorite, { onFavorite() }) {
+                    AppIcon(
+                        if (favorite) R.drawable.ic_star else R.drawable.ic_star_outline,
+                        if (favorite) "Quitar de favoritas" else "Guardar en favoritas",
+                    )
+                }
             }
         }
     }

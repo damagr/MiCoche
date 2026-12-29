@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
+import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -87,6 +88,8 @@ data class Vehicle(
     val fuel: Fuel = Fuel.G95,
     @ColumnInfo(defaultValue = "WHITE") val color: CarColor = CarColor.WHITE,
     @ColumnInfo(defaultValue = "HATCHBACK") val type: VehicleType = VehicleType.HATCHBACK,
+    /** Los que tenía al empezar a usar la app. */
+    val initialKm: Int? = null,
     val guid: String? = null,
 )
 
@@ -129,7 +132,10 @@ data class Service(
     val notes: String = "",
 )
 
-/** Cada cuánto toca un mantenimiento: por km, por meses o lo que llegue antes. */
+/**
+ * Cada cuánto toca un mantenimiento: por km, por meses o lo que llegue antes.
+ * [lastDate] y [lastKm] son de la última vez que se hizo, si no está en el historial.
+ */
 @Entity(
     foreignKeys = [ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("vehicleId", "type", unique = true)],
@@ -141,6 +147,8 @@ data class ServicePlan(
     val type: String,
     val everyKm: Int? = null,
     val everyMonths: Int? = null,
+    val lastDate: LocalDate? = null,
+    val lastKm: Int? = null,
 )
 
 @Entity(
@@ -156,7 +164,12 @@ data class Deadline(
     val warnDays: Int = 30,
     val cents: Int? = null,
     val notes: String = "",
+    /** Si se paga en varias veces, por orden de fecha; [cents] es la suma. */
+    @ColumnInfo(defaultValue = "[]") val payments: List<Payment> = emptyList(),
 )
+
+@Serializable
+data class Payment(val date: LocalDate, val cents: Int)
 
 /** Solo se guarda el último sitio de cada vehículo. */
 @Entity(foreignKeys = [ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE)])
@@ -189,10 +202,14 @@ data class Garage(
     )
 
     /** Último cuentakilómetros conocido. */
-    val km get() = (refuels.map { it.km } + services.map { it.km }).maxOrNull()
+    val km get() = (
+        refuels.map { it.km } + services.map { it.km } + plans.mapNotNull { it.lastKm } + vehicles.mapNotNull { it.initialKm }
+    ).maxOrNull()
 }
 
 class Converters {
+    @TypeConverter fun payments(value: List<Payment>) = Json.encodeToString(value)
+    @TypeConverter fun payments(value: String): List<Payment> = Json.decodeFromString(value)
     @TypeConverter fun date(value: LocalDate?) = value?.toString()
     @TypeConverter fun date(value: String?): LocalDate? = value?.let(LocalDate::parse)
     @TypeConverter fun time(value: LocalTime?) = value?.toString()
@@ -232,8 +249,8 @@ abstract class CarDao {
     @Delete abstract suspend fun delete(parking: Parking)
 
     @Transaction
-    open suspend fun renew(done: Service, next: Deadline) {
-        save(done)
+    open suspend fun renew(done: List<Service>, next: Deadline) {
+        done.forEach { save(it) }
         save(next)
     }
 
@@ -281,9 +298,18 @@ private val ADD_TYPE = object : Migration(2, 3) {
     }
 }
 
+private val ADD_START_AND_PAYMENTS = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Vehicle ADD COLUMN initialKm INTEGER")
+        db.execSQL("ALTER TABLE ServicePlan ADD COLUMN lastDate TEXT")
+        db.execSQL("ALTER TABLE ServicePlan ADD COLUMN lastKm INTEGER")
+        db.execSQL("ALTER TABLE Deadline ADD COLUMN payments TEXT NOT NULL DEFAULT '[]'")
+    }
+}
+
 @Database(
     entities = [Vehicle::class, Refuel::class, Service::class, ServicePlan::class, Deadline::class, Parking::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -296,7 +322,7 @@ abstract class CarDatabase : RoomDatabase() {
         /** Una sola instancia: la comparten la pantalla y los avisos en segundo plano. */
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, CarDatabase::class.java, "micoche.db")
-                .addMigrations(ADD_COLOR, ADD_TYPE).build().also { instance = it }
+                .addMigrations(ADD_COLOR, ADD_TYPE, ADD_START_AND_PAYMENTS).build().also { instance = it }
         }
     }
 }

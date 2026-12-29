@@ -41,8 +41,12 @@ sealed interface Screen {
 /** Datos con los que empieza un repostaje nuevo. */
 data class RefuelDraft(val station: String, val price: Int, val fuel: Fuel)
 
+/** Lo último que se buscó en gasolineras, para repetirlo al volver a abrir la app. */
+enum class StationSearch { NEARBY, PROVINCE, FAVORITES }
+
 /** [here] es latitud y longitud, si se ha buscado por cercanía. */
 data class StationsState(
+    val search: StationSearch? = null,
     val province: Int? = null,
     val here: Pair<Double, Double>? = null,
     val list: StationList? = null,
@@ -64,7 +68,22 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     /** Aviso que se enseña en un diálogo. */
     var message by mutableStateOf<String?>(null)
 
-    var stations by mutableStateOf(StationsState(prefs.getInt("province", 0).takeIf { it > 0 }))
+    var stations by mutableStateOf(
+        StationsState(
+            StationSearch.entries.find { it.name == prefs.getString("stationSearch", null) },
+            prefs.getInt("province", 0).takeIf { it > 0 },
+        ),
+    )
+        private set
+
+    /** Filtro por municipio de la búsqueda por provincia. */
+    var town by mutableStateOf(prefs.getString("town", null).orEmpty())
+        private set
+
+    /** Gasolineras favoritas: su identificador y su provincia, que es como se descargan los precios. */
+    var favorites by mutableStateOf(
+        prefs.getStringSet("favorites", null).orEmpty().associate { it.substringAfter(':') to it.substringBefore(':').toInt() },
+    )
         private set
     private var stationsJob: Job? = null
 
@@ -159,15 +178,12 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     /** Apunta el vencimiento como hecho y deja abierto el siguiente para revisar la fecha. */
     fun renew(deadline: Deadline, garage: Garage) {
         val today = LocalDate.now()
-        val next = deadline.copy(date = renewedDate(deadline, garage.vehicles.first().year, today))
+        val date = renewedDate(deadline, garage.vehicles.first().year, today)
+        val next = deadline.copy(date = date, payments = renewedPayments(deadline, date, today)).let { next ->
+            if (next.payments.isEmpty()) next else next.copy(cents = next.payments.sumOf { it.cents })
+        }
         viewModelScope.launch {
-            dao.renew(
-                Service(
-                    vehicleId = deadline.vehicleId, type = deadline.title, date = today, km = garage.km ?: 0,
-                    cents = deadline.cents ?: 0,
-                ),
-                next,
-            )
+            dao.renew(renewalServices(deadline, garage, today), next)
             screen = Screen.EditDeadline(next)
             message = "Hecho. El siguiente queda para el ${next.date.pretty()}: cámbialo si no es correcto."
         }
@@ -194,6 +210,29 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun filterTown(text: String) {
+        town = text
+        prefs.edit { putString("town", text) }
+    }
+
+    fun toggleFavorite(station: Station) {
+        favorites = if (station.id in favorites) favorites - station.id else favorites + (station.id to station.province)
+        prefs.edit { putStringSet("favorites", favorites.map { (id, province) -> "$province:$id" }.toSet()) }
+    }
+
+    /** Repite la última búsqueda. */
+    fun reloadStations(canLocate: Boolean) {
+        val province = stations.province
+        when {
+            stations.search == StationSearch.FAVORITES && favorites.isNotEmpty() -> loadFavorites()
+            stations.search == StationSearch.PROVINCE && province != null -> loadProvince(province)
+            canLocate -> loadNearby()
+            province != null -> loadProvince(province)
+        }
+    }
+
+    fun loadFavorites() = loadStations { StationsState(StationSearch.FAVORITES, stations.province) }
+
     fun loadNearby() = loadStations {
         val location = currentLocation(getApplication())
         if (location == null) {
@@ -206,10 +245,13 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
             message = if (province == null) "No sé en qué provincia estás. Elígela en la lista."
             else "No sé en qué provincia estás. Busco en ${PROVINCES[province - 1]}, la última que usaste."
         }
-        province?.let { StationsState(it, location.latitude to location.longitude) }
+        province?.let { StationsState(StationSearch.NEARBY, it, location.latitude to location.longitude) }
     }
 
-    fun loadProvince(province: Int) = loadStations { StationsState(province) }
+    fun loadProvince(province: Int) {
+        if (province != stations.province) filterTown("") // el municipio era de otra provincia
+        loadStations { StationsState(StationSearch.PROVINCE, province) }
+    }
 
     /** [where] dice qué buscar, o null si no se ha podido saber. */
     private fun loadStations(where: suspend () -> StationsState?) {
@@ -222,9 +264,14 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                 stations = before
                 return@launch
             }
-            prefs.edit { putInt("province", target.province!!) }
+            prefs.edit {
+                putString("stationSearch", target.search?.name)
+                target.province?.let { putInt("province", it) }
+            }
+            val provinces = if (target.search == StationSearch.FAVORITES) favorites.values.distinct() else listOfNotNull(target.province)
             stations = try {
-                target.copy(list = withContext(Dispatchers.IO) { loadStations(getApplication(), target.province!!) })
+                val lists = withContext(Dispatchers.IO) { provinces.map { loadStations(getApplication(), it) } }
+                target.copy(list = StationList(lists.map { it.date }.distinct().joinToString(" y "), lists.flatMap { it.stations }))
             } catch (_: IOException) {
                 message = "No se han podido descargar los precios. Comprueba la conexión."
                 target

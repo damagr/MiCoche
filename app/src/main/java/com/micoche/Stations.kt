@@ -29,6 +29,8 @@ data class Station(
     val latitude: Double,
     val longitude: Double,
     val prices: Map<Fuel, Int>,
+    /** Código de provincia, de 1 a 52. */
+    val province: Int = 0,
 )
 
 /** [date] es la hora de los datos según el Ministerio. */
@@ -59,7 +61,7 @@ private data class Row(
 
 private val json = Json { ignoreUnknownKeys = true }
 
-fun parseStations(text: String): StationList {
+fun parseStations(text: String, province: Int = 0): StationList {
     val response = try {
         json.decodeFromString<Response>(text)
     } catch (e: SerializationException) {
@@ -77,6 +79,7 @@ fun parseStations(text: String): StationList {
                     Fuel.G95 to row.g95, Fuel.G98 to row.g98, Fuel.DIESEL to row.diesel,
                     Fuel.DIESEL_PREMIUM to row.dieselPremium, Fuel.GLP to row.glp,
                 ).mapNotNull { (fuel, price) -> parseScaled(price, 3)?.let { fuel to it } }.toMap(),
+                province,
             )
         },
     )
@@ -89,15 +92,15 @@ fun loadStations(context: Context, province: Int): StationList {
     val file = File(context.cacheDir, "gasolineras-$province.json")
     if (file.exists() && System.currentTimeMillis() - file.lastModified() in 0..FRESH_MS) {
         try {
-            return parseStations(file.readText())
+            return parseStations(file.readText(), province)
         } catch (_: IOException) { // archivo a medias: se descarga otra vez
         }
     }
     return try {
         val text = openUrl(API + "%02d".format(province)).inputStream.bufferedReader().use { it.readText() }
-        parseStations(text).also { file.writeText(text) }
+        parseStations(text, province).also { file.writeText(text) }
     } catch (e: IOException) {
-        if (file.exists()) parseStations(file.readText()) else throw e
+        if (file.exists()) parseStations(file.readText(), province) else throw e
     }
 }
 

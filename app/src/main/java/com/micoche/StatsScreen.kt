@@ -1,5 +1,6 @@
 package com.micoche
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,7 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,29 +30,47 @@ private val MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", SPAIN)
 private val MONTH_LETTER = DateTimeFormatter.ofPattern("MMMMM", SPAIN)
 private val MONTH_SHORT = DateTimeFormatter.ofPattern("MMM", SPAIN)
 
+/** Periodo elegido: un año concreto o uno de estos. */
+private const val LAST_YEAR = -1
+private const val ALL = 0
+
 fun consumptionText(per100: Double) = number(per100, 2) + " l/100 km"
 
 @Composable
 fun StatsScreen(garage: Garage, padding: PaddingValues) {
-    var lastYear by rememberSaveable { mutableStateOf(true) }
     val today = remember { LocalDate.now() }
-    val from = if (lastYear) today.minusYears(1) else LocalDate.MIN
-    val refuels = remember(garage, from) { garage.refuels.filter { it.date > from } }
+    val years = remember(garage) { yearSummaries(garage, today) }
+    var chosen by rememberSaveable { mutableIntStateOf(LAST_YEAR) }
+    // El año elegido puede no existir en otro vehículo.
+    val year = years.find { it.year == chosen }
+    val period = if (chosen > 0 && year == null) LAST_YEAR else chosen
+    fun inPeriod(date: LocalDate) = when (period) {
+        LAST_YEAR -> date > today.minusYears(1)
+        ALL -> true
+        else -> date.year == period
+    }
+    val refuels = remember(garage, period) { garage.refuels.filter { inPeriod(it.date) } }
     // Se calcula con todo y luego se filtra: el primero del periodo necesita el depósito lleno anterior.
-    val consumption = remember(garage, from) { consumptions(garage.refuels).filter { it.date > from } }
-    val years = remember(garage) { yearSummaries(garage) }
+    val consumption = remember(garage, period) { consumptions(garage.refuels).filter { inPeriod(it.date) } }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(lastYear, { lastYear = true }, { Text("Último año") })
-            FilterChip(!lastYear, { lastYear = false }, { Text("Todo") })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(period == LAST_YEAR, { chosen = LAST_YEAR }, { Text("Último año") })
+            FilterChip(period == ALL, { chosen = ALL }, { Text("Todo") })
+            years.asReversed().forEach { FilterChip(period == it.year, { chosen = it.year }, { Text(it.year.toString()) }) }
         }
         if (years.isEmpty()) {
             Empty("Cuando apuntes repostajes o mantenimientos verás aquí tus gastos y consumos.")
             return@Column
+        }
+        if (year != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Tile("Gasto total", number(year.cents / 100.0, 0), "€", Modifier.weight(1f))
+                Tile("Distancia", number(year.km.toDouble(), 0), "km", Modifier.weight(1f))
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Tile("Consumo medio", consumption.average()?.let { number(it, 2) }, "l/100 km", Modifier.weight(1f))
@@ -62,7 +81,7 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
             Tile("Distancia al mes", kmPerMonth(refuels)?.let { number(it.toDouble(), 0) }, "km", Modifier.weight(1f))
         }
 
-        fun axis(date: LocalDate) = if (lastYear) date.format(MONTH_SHORT) else date.year.toString()
+        fun axis(date: LocalDate) = if (period != ALL) date.format(MONTH_SHORT) else date.year.toString()
         if (consumption.size > 1) {
             ChartCard(
                 "Consumo",
@@ -77,8 +96,8 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
                 bars = false, format = { number(it, 3) + " €/L" }, axis = { number(it, 2) },
             )
         }
-        val spend = if (lastYear) {
-            spendByMonth(expenses(garage), today).mapIndexed { i, (month, cents) ->
+        val spend = if (period != ALL) {
+            spendByMonth(expenses(garage, today), if (year != null) LocalDate.of(year.year, 12, 1) else today).mapIndexed { i, (month, cents) ->
                 ChartPoint(i.toDouble(), cents / 100.0, month.format(MONTH), month.format(MONTH_LETTER).uppercase())
             }
         } else {
@@ -86,7 +105,7 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
         }
         if (spend.any { it.value > 0 }) {
             ChartCard(
-                if (lastYear) "Gasto por mes" else "Gasto por año", spend,
+                if (period != ALL) "Gasto por mes" else "Gasto por año", spend,
                 bars = true, format = { number(it, 2) + " €" }, axis = { number(it, 0) },
             )
         }

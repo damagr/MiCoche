@@ -44,7 +44,7 @@ class StatsTest {
         assertNull(emptyList<Consumption>().average())
         assertNull(averagePrice(emptyList()))
         assertNull(fuelCostPerKm(listOf(refuel("2026-01-01", 1000, 40))))
-        assertEquals(emptyList<YearSummary>(), yearSummaries(Garage()))
+        assertEquals(emptyList<YearSummary>(), yearSummaries(Garage(), LocalDate.of(2026, 6, 1)))
     }
 
     @Test fun gastoPorMes() {
@@ -61,6 +61,7 @@ class StatsTest {
                 refuels = listOf(refuel("2025-12-22", 1000, 40), refuel("2026-01-11", 1200, 40)),
                 services = listOf(Service(1, 1, "Aceite", LocalDate.of(2026, 6, 1), 5000, 9000)),
             ),
+            LocalDate.of(2026, 6, 1),
         )
         assertEquals(listOf(100, 3900), years.map { it.km })
         assertEquals(listOf(6000, 15000), years.map { it.cents })

@@ -28,6 +28,53 @@ class UpcomingTest {
         assertNull(nextService(plan, emptyList(), 61000, today).km)
     }
 
+    @Test fun cuentaDesdeLaUltimaVezIndicada() {
+        val since = plan.copy(lastDate = LocalDate.of(2025, 12, 15), lastKm = 50000)
+        val next = nextService(since, emptyList(), 58000, today)
+        assertEquals(65000, next.km)
+        assertEquals(LocalDate.of(2026, 12, 15), next.date)
+        assertEquals(Urgency.OK, next.urgency)
+        // Manda el más reciente, esté en el historial o en el intervalo.
+        assertEquals(75000, nextService(since, listOf(oil("2026-05-01", 60000)), 61000, today).km)
+        assertEquals(65000, nextService(since, listOf(oil("2024-05-01", 30000)), 58000, today).km)
+        // Con un solo dato se cuenta solo con ese; sin ninguno no se avisa.
+        val onlyDate = nextService(since.copy(lastKm = null), emptyList(), 58000, today)
+        assertNull(onlyDate.km)
+        assertEquals(LocalDate.of(2026, 12, 15), onlyDate.date)
+        assertEquals(false, nextService(plan, emptyList(), 58000, today).isKnown)
+    }
+
+    @Test fun kilometrosIniciales() {
+        val garage = Garage(listOf(Vehicle(1, "A", initialKm = 50000)))
+        assertEquals(50000, garage.km)
+        assertEquals(60000, garage.copy(services = listOf(oil("2026-05-01", 60000))).km)
+    }
+
+    @Test fun pagosFraccionados() {
+        val due = LocalDate.of(2026, 7, 1)
+        val payments = splitPayments(10001, 2, due)
+        assertEquals(listOf(Payment(LocalDate.of(2025, 7, 1), 5001), Payment(LocalDate.of(2026, 1, 1), 5000)), payments)
+        assertEquals(12, splitPayments(12000, 12, due).map { it.date }.distinct().size)
+        val insurance = Deadline(1, 1, DeadlineType.INSURANCE, due, cents = 10001, payments = payments)
+        val garage = Garage(listOf(Vehicle(1, "A")), services = listOf(oil("2025-01-01", 1000)), deadlines = listOf(insurance))
+
+        // Solo se avisa de los pagos cercanos, y solo cuentan como gasto los que ya han llegado.
+        val day = LocalDate.of(2025, 12, 29)
+        assertEquals(listOf("payment:1:2026-01-01"), reminders(garage, day).map { it.key })
+        assertTrue(reminders(garage, day.minusDays(1)).isEmpty())
+        assertEquals(5001, expenses(garage, day).sumOf { it.cents })
+        assertEquals(10001, expenses(garage, today).sumOf { it.cents })
+
+        // Al renovar, el gasto es el mismo pero en el historial, y el año siguiente repite los pagos.
+        val done = renewalServices(insurance, garage, today)
+        assertEquals(payments.map { it.date to it.cents }, done.map { it.date to it.cents })
+        assertEquals("Pago 1 de 2", done[0].notes)
+        assertEquals(
+            listOf(LocalDate.of(2026, 7, 1), LocalDate.of(2027, 1, 1)),
+            renewedPayments(insurance, LocalDate.of(2027, 7, 1), today).map { it.date },
+        )
+    }
+
     private fun itv(date: LocalDate, type: DeadlineType = DeadlineType.ITV) = Deadline(1, 1, type, date)
 
     @Test fun renovarItv() {

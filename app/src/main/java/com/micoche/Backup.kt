@@ -18,9 +18,10 @@ import java.time.LocalTime
 
 /**
  * Subir si cambia el formato, y convertir las versiones anteriores al leer.
- * 2: color del vehículo; las copias de la 1 no lo traen y se quedan con el de por defecto.
+ * 2: color del vehículo. 3: tipo. 4: km iniciales, última vez de cada intervalo y pagos.
+ * Las copias anteriores no los traen y se quedan con los valores por defecto.
  */
-private const val BACKUP_VERSION = 3
+private const val BACKUP_VERSION = 4
 
 @Serializable
 private data class Version(val app: String, val version: Int)

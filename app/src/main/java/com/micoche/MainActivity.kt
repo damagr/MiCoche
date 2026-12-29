@@ -72,7 +72,7 @@ private fun App(vm: CarViewModel) {
     val back = { vm.screen = Screen.Tabs }
 
     when (val screen = vm.screen) {
-        is Screen.EditVehicle -> VehicleForm(screen.vehicle, back, vm::save, vm::delete)
+        is Screen.EditVehicle -> VehicleForm(screen.vehicle, screen.vehicle?.let { all.only(it).km }, back, vm::save, vm::delete)
         is Screen.EditRefuel ->
             if (garage != null) RefuelForm(screen.refuel, screen.draft, screen.camera, garage.vehicles.first(), garage.refuels, back, vm::save, vm::delete)
         is Screen.EditService ->
@@ -175,7 +175,7 @@ private fun Tabs(vm: CarViewModel, all: Garage, garage: Garage, workshop: Worksh
         val padding = PaddingValues(16.dp, insets.calculateTopPadding() + 8.dp, 16.dp, insets.calculateBottomPadding() + 88.dp)
         when (vm.tab) {
             Tab.HOME -> HomeScreen(vm, garage, padding) { vm.screen = it }
-            Tab.REFUELS -> RefuelList(garage, padding) { vm.screen = Screen.EditRefuel(it) }
+            Tab.REFUELS -> RefuelRoad(garage, padding) { vm.screen = Screen.EditRefuel(it) }
             Tab.SERVICES -> ServiceList(garage, padding, workshop, vm.selection, { vm.selection = it }) { vm.screen = it }
             Tab.STATS -> StatsScreen(garage, padding)
             Tab.STATIONS -> StationsScreen(vm, garage.vehicles.first().fuel, padding)

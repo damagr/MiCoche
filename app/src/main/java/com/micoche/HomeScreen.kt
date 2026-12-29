@@ -53,7 +53,7 @@ fun HomeScreen(vm: CarViewModel, garage: Garage, padding: PaddingValues, open: (
             AppIcon(R.drawable.ic_camera, null)
             Text("Repostar con fotos", Modifier.padding(start = 8.dp))
         }
-        val deadlines = garage.deadlines.filter { it.urgency(today) != Urgency.OK }
+        val deadlines = garage.deadlines.filter { it.urgency(today) != Urgency.OK || it.paymentSoon(today) != null }
         val services = nextServices(garage, today).filter { it.urgency != Urgency.OK }
         if (deadlines.isNotEmpty() || services.isNotEmpty()) {
             SectionTitle("Pendiente")

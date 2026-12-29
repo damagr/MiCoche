@@ -9,11 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVis
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -40,21 +37,6 @@ import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 private const val MAX_PHOTOS = 4
-
-@Composable
-fun RefuelList(garage: Garage, padding: PaddingValues, onOpen: (Refuel) -> Unit) {
-    val refuels = remember(garage) { garage.refuels.asReversed() }
-    val consumption = remember(garage) { consumptions(garage.refuels).associateBy { it.refuelId } }
-    LazyColumn(contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (refuels.isEmpty()) item { Empty("Aún no hay repostajes. Añade el primero con el botón +.") }
-        items(refuels, key = { it.id }) { refuel ->
-            ItemCard(
-                refuel.date.pretty(), euros(refuel.cents),
-                listOfNotNull(refuel.summary(), consumption[refuel.id]?.let { consumptionText(it.per100) }).joinToString("\n"),
-            ) { onOpen(refuel) }
-        }
-    }
-}
 
 fun Refuel.summary() = listOfNotNull(
     km(km),
@@ -136,7 +118,7 @@ fun RefuelForm(
         onDelete = refuel?.let { { onDelete(it) } },
     ) {
         if (refuel == null) {
-            PhotoButtons(startCamera, { day -> refuels.lastOrNull { it.date <= day }?.km }) { data ->
+            PhotoButtons(startCamera, { day -> refuels.lastOrNull { it.date <= day }?.km ?: vehicle.initialKm }) { data ->
                 data.receipt?.takeUnless { it.isEmpty }?.let { receipt ->
                     val read = mapOf(Amount.LITERS to receipt.ml, Amount.PRICE to receipt.milliPrice, Amount.TOTAL to receipt.cents)
                     // El precio de la gasolinera elegida sirve si en la foto no se lee.
@@ -160,7 +142,7 @@ fun RefuelForm(
             "Cuentakilómetros", km, { km = it; kmNote = "" }, keyboard = KeyboardType.Number, suffix = "km",
             support = kmValue?.let { kmWarning(refuels, refuel?.id ?: 0, date, it) }
                 ?: kmNote.ifEmpty { null }
-                ?: last?.takeIf { refuel == null }?.let { "Último: ${km(it.km)}" },
+                ?: (last?.km ?: vehicle.initialKm)?.takeIf { refuel == null }?.let { "Último: ${km(it)}" },
             isError = kmValue?.let { kmWarning(refuels, refuel?.id ?: 0, date, it) } != null,
         )
         Field(

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -122,7 +124,11 @@ fun DeadlineCard(
 ) {
     val urgency = deadline.urgency(today)
     ItemCard(
-        deadline.title, urgency.label, "${deadline.date.pretty()} (${daysText(deadline.date, today)})",
+        deadline.title, urgency.label,
+        listOfNotNull(
+            "${deadline.date.pretty()} (${daysText(deadline.date, today)})",
+            deadline.nextPayment(today)?.let { "Próximo pago: ${euros(it.cents)}, ${it.date.pretty()} (${daysText(it.date, today)})" },
+        ).joinToString("\n"),
         urgent = urgency == Urgency.OVERDUE, selected = selected, actions = actions, onClick = onClick,
     )
 }
@@ -136,7 +142,7 @@ fun NextServiceCard(
     actions: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) = ItemCard(
-    next.plan.type, if (next.last == null) "" else next.urgency.label,
+    next.plan.type, if (next.isKnown) next.urgency.label else "",
     "${next.summary(currentKm, today)}\n${next.plan.interval()}",
     urgent = next.urgency == Urgency.OVERDUE, selected = selected, actions = actions, onClick = onClick,
 )
@@ -193,15 +199,19 @@ fun PlanForm(plan: ServicePlan?, garage: Garage, onBack: () -> Unit, onSave: (Se
     var months by rememberSaveable { mutableStateOf(plan?.everyMonths?.toString().orEmpty()) }
     val everyKm = km.toIntOrNull()?.takeIf { it > 0 }
     val everyMonths = months.toIntOrNull()?.takeIf { it in 1..600 }
+    var lastDate by rememberSaveable { mutableStateOf(plan?.lastDate) }
+    var lastKm by rememberSaveable { mutableStateOf(plan?.lastKm?.toString().orEmpty()) }
+    val edited = ServicePlan(
+        plan?.id ?: 0, garage.vehicles.first().id, type.trim(), everyKm, everyMonths, lastDate, lastKm.toIntOrNull(),
+    )
 
     SubScreen(
         if (plan == null) "Nuevo intervalo" else "Editar intervalo",
         onBack,
-        onSave = {
-            onSave(ServicePlan(plan?.id ?: 0, garage.vehicles.first().id, type.trim(), everyKm, everyMonths))
-        },
+        onSave = { onSave(edited) },
         canSave = type.isNotBlank() && (everyKm != null || everyMonths != null) &&
-            (km.isBlank() || everyKm != null) && (months.isBlank() || everyMonths != null),
+            (km.isBlank() || everyKm != null) && (months.isBlank() || everyMonths != null) &&
+            (lastKm.isBlank() || edited.lastKm != null),
         onDelete = plan?.let { { onDelete(it) } },
         deleteMessage = "Dejaré de avisarte. El historial no se borra.",
     ) {
@@ -209,7 +219,35 @@ fun PlanForm(plan: ServicePlan?, garage: Garage, onBack: () -> Unit, onSave: (Se
         TypePicker(type, garage.types()) { type = it }
         Field("Cada", km, { km = it }, keyboard = KeyboardType.Number, suffix = "km")
         Field("O cada", months, { months = it }, keyboard = KeyboardType.Number, suffix = "meses")
+        SectionTitle("Última vez")
+        val done = edited.lastInHistory(garage.services)
+        if (done != null) {
+            Text("Cuento desde el último del historial: ${done.date.pretty()}, con ${km(done.km)}.")
+        } else {
+            Text("¿Cuándo se hizo? Cuento desde ahí, no desde hoy. Si es nuevo, pon cuándo se estrenó.")
+            DateField("Fecha", lastDate, max = LocalDate.now()) { lastDate = it }
+            Field("Cuentakilómetros", lastKm, { lastKm = it }, keyboard = KeyboardType.Number, suffix = "km")
+            listOfNotNull(
+                "Sin la fecha no puedo avisarte por tiempo.".takeIf { everyMonths != null && lastDate == null },
+                "Sin los km no puedo avisarte por kilómetros.".takeIf { everyKm != null && edited.lastKm == null },
+            ).forEach {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
+}
+
+private val PaymentsSaver = listSaver<List<Pair<LocalDate, String>>, String>(
+    save = { rows -> rows.flatMap { listOf(it.first.toString(), it.second) } },
+    restore = { saved -> saved.chunked(2).map { (date, amount) -> LocalDate.parse(date) to amount } },
+)
+
+private fun <T> List<T>.with(index: Int, value: T) = mapIndexed { i, old -> if (i == index) value else old }
+
+private fun splitText(count: Int) = when (count) {
+    1 -> "De una vez"
+    12 -> "Mes a mes (12 pagos)"
+    else -> "En $count pagos"
 }
 
 @Composable
@@ -226,11 +264,29 @@ fun DeadlineForm(
     var warn by rememberSaveable { mutableStateOf((deadline?.warnDays ?: 30).toString()) }
     var cost by rememberSaveable { mutableStateOf(deadline?.cents?.let { scaledText(it, 2) }.orEmpty()) }
     var notes by rememberSaveable { mutableStateOf(deadline?.notes.orEmpty()) }
+    var rows by rememberSaveable(stateSaver = PaymentsSaver) {
+        mutableStateOf(deadline?.payments.orEmpty().map { it.date to scaledText(it.cents, 2) })
+    }
+    val split = type != DeadlineType.ITV && rows.isNotEmpty()
+    fun setRows(new: List<Pair<LocalDate, String>>) {
+        rows = new
+        // El total es la suma en cuanto están todas las cantidades.
+        val amounts = new.map { parseScaled(it.second, 2) }
+        if (amounts.isNotEmpty() && null !in amounts) cost = scaledText(amounts.sumOf { it!! }, 2)
+    }
+    fun setCost(text: String) {
+        cost = text
+        val total = parseScaled(text, 2)
+        if (rows.isNotEmpty() && total != null) {
+            rows = splitPayments(total, rows.size, date).mapIndexed { i, payment -> rows[i].first to scaledText(payment.cents, 2) }
+        }
+    }
     val warnDays = warn.toIntOrNull()?.takeIf { it <= 365 }
     val cents = parseScaled(cost, 2)
-    val valid = warnDays != null && (cost.isBlank() || cents != null)
+    val valid = warnDays != null && (cost.isBlank() || cents != null) && (!split || rows.all { parseScaled(it.second, 2) != null })
     fun edited() = Deadline(
         deadline?.id ?: 0, garage.vehicles.first().id, type, date, warnDays ?: 30, cents, notes.trim(),
+        if (split) rows.map { (day, amount) -> Payment(day, parseScaled(amount, 2) ?: 0) }.sortedBy { it.date } else emptyList(),
     )
 
     SubScreen(
@@ -241,14 +297,48 @@ fun DeadlineForm(
         onDelete = deadline?.let { { onDelete(it) } },
     ) {
         Choice("Tipo", type, DeadlineType.entries, DeadlineType::label) { type = it }
-        DateField("Vence el", date) { date = it }
+        DateField("Vence el", date) { new ->
+            // Las fechas de los pagos se mueven con el vencimiento, salvo que se hayan cambiado a mano.
+            if (rows.map { it.first } == splitPayments(0, rows.size, date).map { it.date }) {
+                rows = splitPayments(0, rows.size, new).mapIndexed { i, payment -> payment.date to rows[i].second }
+            }
+            date = new
+        }
         Field("Avisar antes", warn, { warn = it }, keyboard = KeyboardType.Number, suffix = "días", isError = warnDays == null)
-        Field("Coste", cost, { cost = it }, keyboard = KeyboardType.Decimal, suffix = "€", isError = cost.isNotBlank() && cents == null)
+        Field(
+            if (split) "Coste total" else "Coste", cost, ::setCost,
+            keyboard = KeyboardType.Decimal, suffix = "€", isError = cost.isNotBlank() && cents == null,
+        )
+        if (type != DeadlineType.ITV) {
+            Choice("Se paga", rows.size.coerceAtLeast(1), listOf(1, 2, 4, 12), ::splitText) { count ->
+                rows = if (count == 1) emptyList() else splitPayments(cents ?: 0, count, date)
+                    .map { it.date to if (cents == null) "" else scaledText(it.cents, 2) }
+            }
+        }
+        if (split) {
+            rows.forEachIndexed { i, (day, amount) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DateField("Pago ${i + 1}", day, Modifier.weight(1.25f)) { setRows(rows.with(i, it to amount)) }
+                    Field(
+                        "Cantidad", amount, { setRows(rows.with(i, day to it)) }, Modifier.weight(1f),
+                        keyboard = KeyboardType.Decimal, suffix = "€", isError = amount.isNotBlank() && parseScaled(amount, 2) == null,
+                    )
+                    IconButton({ setRows(rows.filterIndexed { j, _ -> j != i }) }) { AppIcon(R.drawable.ic_delete, "Quitar el pago ${i + 1}") }
+                }
+            }
+            TextButton({ setRows(rows + (rows.last().first.plusMonths(1) to "")) }) { Text("Añadir otro pago") }
+            Text(
+                "Te avisaré 3 días antes de cada pago. Los que ya han pasado cuentan en tus gastos.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Field(if (type == DeadlineType.OTHER) "Nombre" else "Notas", notes, { notes = it })
         if (deadline != null) {
             OutlinedButton({ onRenew(edited()) }, Modifier.fillMaxWidth(), enabled = valid) { Text("Ya está hecho") }
             Text(
-                "Lo guarda en el historial con su coste y propone la fecha del siguiente.",
+                if (split) "Guarda en el historial los pagos hechos y prepara el siguiente con las mismas fechas."
+                else "Lo guarda en el historial con su coste y propone la fecha del siguiente.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

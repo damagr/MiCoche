@@ -27,14 +27,27 @@ enum class Urgency { OK, SOON, OVERDUE }
 private const val SOON_KM = 1000
 private const val SOON_DAYS = 30L
 
-/** Próxima vez que toca un mantenimiento. Sin [last] no se puede saber. */
-data class NextService(val plan: ServicePlan, val last: Service?, val km: Int?, val date: LocalDate?, val urgency: Urgency)
+/** Próxima vez que toca un mantenimiento. [km] y [date] son null si no se usan o si no se sabe cuándo se hizo el último. */
+data class NextService(val plan: ServicePlan, val km: Int?, val date: LocalDate?, val urgency: Urgency) {
+    val isKnown get() = km != null || date != null
+}
+
+/** El último del historial, salvo que en el intervalo se haya indicado uno posterior. */
+fun ServicePlan.lastInHistory(services: List<Service>): Service? =
+    services.filter { it.type == type }.maxWithOrNull(compareBy({ it.date }, { it.km }))?.takeIf {
+        when {
+            lastDate != null -> it.date >= lastDate
+            lastKm != null -> it.km >= lastKm
+            else -> true
+        }
+    }
 
 fun nextService(plan: ServicePlan, services: List<Service>, currentKm: Int?, today: LocalDate): NextService {
-    val last = services.filter { it.type == plan.type }.maxWithOrNull(compareBy({ it.date }, { it.km }))
-        ?: return NextService(plan, null, null, null, Urgency.OK)
-    val km = plan.everyKm?.let { last.km + it }
-    val date = plan.everyMonths?.let { last.date.plusMonths(it.toLong()) }
+    val last = plan.lastInHistory(services)
+    val lastKm = if (last != null) last.km else plan.lastKm
+    val lastDate = if (last != null) last.date else plan.lastDate
+    val km = plan.everyKm?.let { every -> lastKm?.plus(every) }
+    val date = plan.everyMonths?.let { lastDate?.plusMonths(it.toLong()) }
     // Lo que llegue antes.
     val urgency = maxOf(
         when {
@@ -44,13 +57,50 @@ fun nextService(plan: ServicePlan, services: List<Service>, currentKm: Int?, tod
         },
         if (date == null) Urgency.OK else urgency(date, SOON_DAYS, today),
     )
-    return NextService(plan, last, km, date, urgency)
+    return NextService(plan, km, date, urgency)
 }
 
 fun nextServices(garage: Garage, today: LocalDate) =
     garage.plans.map { nextService(it, garage.services, garage.km, today) }
 
 fun Deadline.urgency(today: LocalDate) = urgency(date, warnDays.toLong(), today)
+
+private const val PAYMENT_DAYS = 3L
+
+fun Deadline.nextPayment(today: LocalDate) = payments.filter { it.date >= today }.minByOrNull { it.date }
+
+/** El siguiente pago, si faltan pocos días. */
+fun Deadline.paymentSoon(today: LocalDate) = nextPayment(today)?.takeIf { it.date <= today.plusDays(PAYMENT_DAYS) }
+
+/** [count] pagos iguales repartidos en el año que acaba el día del vencimiento. Los céntimos que sobran van en el primero. */
+fun splitPayments(cents: Int, count: Int, due: LocalDate): List<Payment> {
+    val start = due.minusYears(1)
+    return List(count) {
+        Payment(start.plusMonths(it * 12L / count), cents / count + if (it == 0) cents % count else 0)
+    }
+}
+
+/** Lo que pasa al historial al renovar: cada pago ya hecho o, si se paga de una vez, el coste con fecha de hoy. */
+fun renewalServices(deadline: Deadline, garage: Garage, today: LocalDate): List<Service> {
+    val km = garage.km ?: 0
+    val paid = deadline.payments.filter { it.date <= today }
+    if (deadline.payments.isEmpty()) {
+        return listOf(Service(vehicleId = deadline.vehicleId, type = deadline.title, date = today, km = km, cents = deadline.cents ?: 0))
+    }
+    return paid.map {
+        Service(
+            vehicleId = deadline.vehicleId, type = deadline.title, date = it.date, km = estimatedKm(garage, it.date) ?: km,
+            cents = it.cents, notes = "Pago ${deadline.payments.indexOf(it) + 1} de ${deadline.payments.size}",
+        )
+    }
+}
+
+/** El siguiente periodo repite los pagos en las mismas fechas; los que falten de este se conservan. */
+fun renewedPayments(deadline: Deadline, next: LocalDate, today: LocalDate): List<Payment> {
+    val years = (next.year - deadline.date.year).coerceAtLeast(1).toLong()
+    return (deadline.payments.filter { it.date > today } + deadline.payments.map { it.copy(date = it.date.plusYears(years)) })
+        .sortedBy { it.date }
+}
 
 private fun urgency(date: LocalDate, warnDays: Long, today: LocalDate) = when {
     date < today -> Urgency.OVERDUE
@@ -67,11 +117,15 @@ fun daysText(date: LocalDate, today: LocalDate) = when (val days = ChronoUnit.DA
 }
 
 fun NextService.summary(currentKm: Int?, today: LocalDate): String {
-    if (last == null) return "Apunta el último que hiciste para calcular el siguiente"
+    if (!isKnown) return "Edítalo y di cuándo se hizo la última vez: sin eso no puedo avisarte"
     return listOfNotNull(
         km?.let { due ->
-            val left = due - (currentKm ?: 0)
-            "A los ${km(due)} (" + (if (left >= 0) "faltan ${km(left)}" else "pasado por ${km(-left)}") + ")"
+            val left = currentKm?.let { due - it }
+            "A los ${km(due)}" + when {
+                left == null -> ""
+                left >= 0 -> " (faltan ${km(left)})"
+                else -> " (pasado por ${km(-left)})"
+            }
         },
         date?.let { "${it.pretty()} (${daysText(it, today)})" },
     ).joinToString("\n")
@@ -105,6 +159,12 @@ fun reminders(garage: Garage, today: LocalDate): List<Reminder> = garage.vehicle
             "deadline:${it.id}:${it.date}:$stage",
             "${it.title}: ${daysText(it.date, today)}",
             "${vehicle.name} · ${it.date.pretty()}",
+        )
+    } + own.deadlines.mapNotNull { deadline -> deadline.paymentSoon(today)?.let { deadline to it } }.map { (deadline, payment) ->
+        Reminder(
+            "payment:${deadline.id}:${payment.date}",
+            "Pago de ${deadline.title}: ${daysText(payment.date, today)}",
+            "${vehicle.name} · ${euros(payment.cents)} el ${payment.date.pretty()}",
         )
     } + nextServices(own, today).filter { it.urgency != Urgency.OK }.map {
         Reminder(

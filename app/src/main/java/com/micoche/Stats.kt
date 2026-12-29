@@ -42,8 +42,12 @@ fun averagePrice(refuels: List<Refuel>): Int? {
 
 data class Expense(val date: LocalDate, val cents: Int)
 
-fun expenses(garage: Garage) =
-    garage.refuels.map { Expense(it.date, it.cents) } + garage.services.map { Expense(it.date, it.cents) }
+/** Pagos de vencimientos que ya han llegado. Al renovar pasan al historial. */
+private fun paid(garage: Garage, today: LocalDate) =
+    garage.deadlines.flatMap { it.payments }.filter { it.date <= today }.map { Expense(it.date, it.cents) }
+
+fun expenses(garage: Garage, today: LocalDate) =
+    garage.refuels.map { Expense(it.date, it.cents) } + garage.services.map { Expense(it.date, it.cents) } + paid(garage, today)
 
 /** Gasto de los últimos [count] meses, incluidos los meses sin gastos. */
 fun spendByMonth(expenses: List<Expense>, today: LocalDate, count: Int = 12): List<Pair<YearMonth, Int>> {
@@ -56,10 +60,16 @@ data class YearSummary(val year: Int, val km: Int, val ml: Int, val fuelCents: I
     val cents get() = fuelCents + serviceCents
 }
 
+private fun readings(garage: Garage) = (garage.refuels.map { it.date to it.km } + garage.services.map { it.date to it.km })
+    .sortedWith(compareBy({ it.first }, { it.second }))
+
+/** Cuentakilómetros estimado en una fecha, o null si no hay ningún apunte. */
+fun estimatedKm(garage: Garage, date: LocalDate) = readings(garage).takeIf { it.isNotEmpty() }?.let { odometerAt(it, date) }
+
 /** Un resumen por año. Los km del 1 de enero se estiman entre los dos apuntes más cercanos. */
-fun yearSummaries(garage: Garage): List<YearSummary> {
-    val readings = (garage.refuels.map { it.date to it.km } + garage.services.map { it.date to it.km })
-        .sortedWith(compareBy({ it.first }, { it.second }))
+fun yearSummaries(garage: Garage, today: LocalDate): List<YearSummary> {
+    val readings = readings(garage)
+    val paid = paid(garage, today)
     if (readings.isEmpty()) return emptyList()
     return (readings.first().first.year..readings.last().first.year).map { year ->
         val refuels = garage.refuels.filter { it.date.year == year }
@@ -68,7 +78,7 @@ fun yearSummaries(garage: Garage): List<YearSummary> {
             odometerAt(readings, LocalDate.of(year + 1, 1, 1)) - odometerAt(readings, LocalDate.of(year, 1, 1)),
             refuels.sumOf { it.ml },
             refuels.sumOf { it.cents },
-            garage.services.filter { it.date.year == year }.sumOf { it.cents },
+            garage.services.filter { it.date.year == year }.sumOf { it.cents } + paid.filter { it.date.year == year }.sumOf { it.cents },
         )
     }
 }

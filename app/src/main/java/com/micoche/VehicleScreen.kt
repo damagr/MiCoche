@@ -8,7 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 
 @Composable
-fun VehicleForm(vehicle: Vehicle?, onBack: () -> Unit, onSave: (Vehicle) -> Unit, onDelete: (Vehicle) -> Unit) {
+fun VehicleForm(vehicle: Vehicle?, currentKm: Int?, onBack: () -> Unit, onSave: (Vehicle) -> Unit, onDelete: (Vehicle) -> Unit) {
     val initial = vehicle ?: Vehicle()
     var name by rememberSaveable { mutableStateOf(initial.name) }
     var make by rememberSaveable { mutableStateOf(initial.make) }
@@ -18,6 +18,7 @@ fun VehicleForm(vehicle: Vehicle?, onBack: () -> Unit, onSave: (Vehicle) -> Unit
     var tank by rememberSaveable { mutableStateOf(initial.tankMl?.let { scaledText(it, 3) }.orEmpty()) }
     var fuel by rememberSaveable { mutableStateOf(initial.fuel) }
 
+    var km by rememberSaveable { mutableStateOf(initial.initialKm?.toString().orEmpty()) }
     var type by rememberSaveable { mutableStateOf(initial.type) }
     var color by rememberSaveable { mutableStateOf(initial.color) }
 
@@ -29,10 +30,11 @@ fun VehicleForm(vehicle: Vehicle?, onBack: () -> Unit, onSave: (Vehicle) -> Unit
                 initial.copy(
                     name = name.trim(), make = make.trim(), model = model.trim(), year = year.toIntOrNull(),
                     plate = plate.trim().uppercase(), tankMl = parseScaled(tank, 3), fuel = fuel, color = color, type = type,
+                    initialKm = km.toIntOrNull(),
                 ),
             )
         },
-        canSave = name.isNotBlank(),
+        canSave = name.isNotBlank() && (km.isBlank() || km.toIntOrNull() != null),
         onDelete = vehicle?.let { { onDelete(it) } },
         deleteMessage = "Se borrarán también sus repostajes, mantenimientos y avisos. No se puede deshacer.",
     ) {
@@ -41,6 +43,11 @@ fun VehicleForm(vehicle: Vehicle?, onBack: () -> Unit, onSave: (Vehicle) -> Unit
         Field("Marca", make, { make = it })
         Field("Modelo", model, { model = it })
         Field("Año", year, { year = it }, keyboard = KeyboardType.Number)
+        Field(
+            "Kilómetros iniciales", km, { km = it }, keyboard = KeyboardType.Number, suffix = "km",
+            support = "Los que tenía al empezar a usar MiCoche." + currentKm?.let { " Ahora tiene ${km(it)}." }.orEmpty(),
+            isError = km.isNotBlank() && km.toIntOrNull() == null,
+        )
         Field("Matrícula", plate, { plate = it })
         Field("Depósito", tank, { tank = it }, keyboard = KeyboardType.Decimal, suffix = "L")
         Choice("Combustible", fuel, Fuel.entries, Fuel::label) { fuel = it }

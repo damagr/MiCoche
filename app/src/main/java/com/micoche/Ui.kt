@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -180,11 +181,22 @@ fun <T> Choice(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateField(label: String, value: LocalDate, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (LocalDate) -> Unit) {
+fun DateField(
+    label: String,
+    value: LocalDate?,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    max: LocalDate = LocalDate.MAX,
+    onChange: (LocalDate) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
-    PickerField(label, value.pretty(), R.drawable.ic_event, modifier) { open = true }
+    PickerField(label, value?.pretty().orEmpty(), R.drawable.ic_event, modifier) { open = true }
     if (open) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = value.toEpochDay() * DAY_MS)
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = value?.let { it.toEpochDay() * DAY_MS },
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis / DAY_MS <= max.toEpochDay()
+            },
+        )
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
