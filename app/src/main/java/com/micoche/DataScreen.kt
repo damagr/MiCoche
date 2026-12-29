@@ -36,7 +36,7 @@ fun DataScreen(vm: CarViewModel, hasData: Boolean, onBack: () -> Unit) {
         OutlinedButton({ fuelio.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Importar de Fuelio") }
         SectionTitle("Créditos")
         Text(
-            "Coche en 3D: Car Concept, de Eric Chadwick (DGG), con licencia CC BY 4.0 y colores modificados.",
+            "Coche en 3D: Audi+s3, de RADMATTER12 en Sketchfab, con licencia CC BY 4.0, simplificado y con otros materiales.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

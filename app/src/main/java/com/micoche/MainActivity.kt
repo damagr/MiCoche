@@ -74,7 +74,7 @@ private fun App(vm: CarViewModel) {
     when (val screen = vm.screen) {
         is Screen.EditVehicle -> VehicleForm(screen.vehicle, back, vm::save, vm::delete)
         is Screen.EditRefuel ->
-            if (garage != null) RefuelForm(screen.refuel, screen.draft, garage.vehicles.first(), garage.refuels, back, vm::save, vm::delete)
+            if (garage != null) RefuelForm(screen.refuel, screen.draft, screen.camera, garage.vehicles.first(), garage.refuels, back, vm::save, vm::delete)
         is Screen.EditService ->
             if (garage != null) ServiceForm(screen.service, garage, back, vm::save, vm::delete)
         is Screen.EditPlan ->

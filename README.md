@@ -3,7 +3,7 @@
 App de Android para llevar el control de tus coches: repostajes, mantenimiento, vencimientos y gastos. Los datos se
 guardan solo en el móvil.
 
-- **Repostajes** con consumo de lleno a lleno. Se pueden rellenar con una foto del tique.
+- **Repostajes** con consumo de lleno a lleno. Se pueden rellenar con fotos del surtidor o del tique y del cuadro.
 - **Importación de Fuelio** desde su copia CSV (km y litros).
 - **Taller en 3D**: al tocar un mantenimiento, el coche gira y señala la parte de la que se trata.
 - **Mantenimiento** por km o por meses, y avisos de ITV, seguro e impuesto.

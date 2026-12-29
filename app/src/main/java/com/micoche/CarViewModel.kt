@@ -30,7 +30,7 @@ sealed interface Screen {
     data object Tabs : Screen
     /** null para uno nuevo. */
     data class EditVehicle(val vehicle: Vehicle?) : Screen
-    data class EditRefuel(val refuel: Refuel?, val draft: RefuelDraft? = null) : Screen
+    data class EditRefuel(val refuel: Refuel?, val draft: RefuelDraft? = null, val camera: Boolean = false) : Screen
     data class EditService(val service: Service?) : Screen
     data class EditPlan(val plan: ServicePlan?) : Screen
     data class EditDeadline(val deadline: Deadline?) : Screen
@@ -39,7 +39,7 @@ sealed interface Screen {
 }
 
 /** Datos con los que empieza un repostaje nuevo. */
-data class RefuelDraft(val station: String, val price: Int)
+data class RefuelDraft(val station: String, val price: Int, val fuel: Fuel)
 
 /** [here] es latitud y longitud, si se ha buscado por cercanía. */
 data class StationsState(

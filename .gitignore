@@ -3,6 +3,7 @@
 .kotlin/
 build/
 local.properties
+/capturas
 
 # Claves de firma: nunca en el repositorio
 *.jks

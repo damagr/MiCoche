@@ -10,6 +10,9 @@ data class OcrLine(val text: String, val left: Int, val top: Int, val bottom: In
 /** Lo que se ha podido leer del tique; null lo que no. */
 data class Receipt(val ml: Int?, val milliPrice: Int?, val cents: Int?, val date: LocalDate?) {
     val isEmpty get() = ml == null && milliPrice == null && cents == null
+
+    /** Los tres números se confirman entre sí. */
+    val isSure get() = ml != null && milliPrice != null && cents != null && abs(totalCents(ml, milliPrice) - cents) <= 2
 }
 
 /** Junta en una fila lo que está a la misma altura: el lector separa la etiqueta de su importe. */

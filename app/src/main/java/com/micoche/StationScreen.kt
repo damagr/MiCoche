@@ -1,5 +1,6 @@
 package com.micoche
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -30,12 +32,13 @@ private val RADII = listOf(5, 10, 25)
 private const val MAX_SHOWN = 100
 
 @Composable
-fun StationsScreen(vm: CarViewModel, fuel: Fuel, padding: PaddingValues) {
+fun StationsScreen(vm: CarViewModel, carFuel: Fuel, padding: PaddingValues) {
     val context = LocalContext.current
     val state = vm.stations
     val locate = rememberLocationRequest { granted ->
         if (granted) vm.loadNearby() else vm.message = "Sin permiso de ubicación puedes elegir la provincia."
     }
+    var fuel by rememberSaveable(carFuel) { mutableStateOf(carFuel) }
     var byPrice by rememberSaveable { mutableStateOf(true) }
     var radius by rememberSaveable { mutableIntStateOf(10) }
     var town by rememberSaveable { mutableStateOf("") }
@@ -70,6 +73,10 @@ fun StationsScreen(vm: CarViewModel, fuel: Fuel, padding: PaddingValues) {
                 ) { it?.let(vm::loadProvince) }
                 if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (state.list != null) {
+                    // Manda en el orden y en el precio grande; las tarjetas enseñan todos los demás.
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Fuel.entries.forEach { FilterChip(fuel == it, { fuel = it }, { Text(it.label) }) }
+                    }
                     if (state.here != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             RADII.forEach { FilterChip(radius == it, { radius = it }, { Text("$it km") }) }
@@ -89,13 +96,13 @@ fun StationsScreen(vm: CarViewModel, fuel: Fuel, padding: PaddingValues) {
         }
         items(shown.take(MAX_SHOWN), key = { it.first.id }) { (station, distance) ->
             StationCard(
-                station, station.prices.getValue(fuel), distance,
+                station, fuel, distance,
                 onMap = {
                     if (!openMap(context, station.latitude, station.longitude, station.name)) vm.message = NO_MAPS
                 },
                 onRefuel = {
                     vm.screen = Screen.EditRefuel(
-                        null, RefuelDraft("${station.name}, ${station.town}", price = station.prices.getValue(fuel)),
+                        null, RefuelDraft("${station.name}, ${station.town}", price = station.prices.getValue(fuel), fuel = fuel),
                     )
                 },
             )
@@ -107,12 +114,19 @@ fun StationsScreen(vm: CarViewModel, fuel: Fuel, padding: PaddingValues) {
 const val NO_MAPS = "No hay ninguna aplicación de mapas instalada."
 
 @Composable
-private fun StationCard(station: Station, price: Int, distance: Double?, onMap: () -> Unit, onRefuel: () -> Unit) {
+private fun StationCard(station: Station, fuel: Fuel, distance: Double?, onMap: () -> Unit, onRefuel: () -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(station.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(pricePerLiter(price), style = MaterialTheme.typography.titleMedium)
+                Text(pricePerLiter(station.prices.getValue(fuel)), style = MaterialTheme.typography.titleMedium)
+            }
+            val others = station.prices.filterKeys { it != fuel }
+            if (others.isNotEmpty()) {
+                Text(
+                    others.entries.joinToString("\n") { (other, price) -> "${other.label}: ${pricePerLiter(price)}" },
+                    Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium,
+                )
             }
             Text(
                 listOfNotNull(distance?.let { "${number(it, 1)} km en línea recta" }, "${station.address}, ${station.town}", station.hours)

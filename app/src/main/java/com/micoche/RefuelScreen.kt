@@ -2,8 +2,10 @@ package com.micoche
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +18,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,6 +38,8 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
+
+private const val MAX_PHOTOS = 4
 
 @Composable
 fun RefuelList(garage: Garage, padding: PaddingValues, onOpen: (Refuel) -> Unit) {
@@ -72,6 +78,7 @@ private val AmountsSaver = listSaver<Amounts, Any>(
 fun RefuelForm(
     refuel: Refuel?,
     draft: RefuelDraft?,
+    startCamera: Boolean,
     vehicle: Vehicle,
     refuels: List<Refuel>,
     onBack: () -> Unit,
@@ -89,9 +96,13 @@ fun RefuelForm(
     }
     var full by rememberSaveable { mutableStateOf(refuel?.full ?: true) }
     var missed by rememberSaveable { mutableStateOf(refuel?.missed ?: false) }
-    var fuel by rememberSaveable { mutableStateOf(refuel?.fuel ?: vehicle.fuel) }
+    var fuel by rememberSaveable { mutableStateOf(refuel?.fuel ?: draft?.fuel ?: vehicle.fuel) }
     var station by rememberSaveable { mutableStateOf((refuel?.station ?: draft?.station).orEmpty()) }
     var notes by rememberSaveable { mutableStateOf(refuel?.notes.orEmpty()) }
+
+    // Lo leído en las fotos que conviene mirar; se quita al corregirlo.
+    var kmNote by rememberSaveable { mutableStateOf("") }
+    var amountsNote by rememberSaveable { mutableStateOf("") }
 
     val kmValue = km.toIntOrNull()
     val ml = amounts.value(Amount.LITERS)
@@ -125,37 +136,46 @@ fun RefuelForm(
         onDelete = refuel?.let { { onDelete(it) } },
     ) {
         if (refuel == null) {
-            ReceiptButtons { receipt ->
-                fun fill(amount: Amount, value: Int?) {
-                    if (value != null) amounts = amounts.type(amount, scaledText(value, amount.decimals))
+            PhotoButtons(startCamera, { day -> refuels.lastOrNull { it.date <= day }?.km }) { data ->
+                data.receipt?.takeUnless { it.isEmpty }?.let { receipt ->
+                    val read = mapOf(Amount.LITERS to receipt.ml, Amount.PRICE to receipt.milliPrice, Amount.TOTAL to receipt.cents)
+                    // El precio de la gasolinera elegida sirve si en la foto no se lee.
+                    val price = amounts[Amount.PRICE].takeIf { receipt.milliPrice == null && draft != null }
+                    amounts = read.entries.fold(Amounts()) { all, (amount, value) ->
+                        if (value == null) all else all.type(amount, scaledText(value, amount.decimals))
+                    }
+                    if (!price.isNullOrEmpty()) amounts = amounts.type(Amount.PRICE, price)
+                    amountsNote = if (receipt.isSure) "" else "Revísalo: no he podido comprobar que litros × precio dé el importe."
                 }
-                amounts = Amounts()
-                fill(Amount.LITERS, receipt.ml)
-                fill(Amount.PRICE, receipt.milliPrice)
-                fill(Amount.TOTAL, receipt.cents)
-                receipt.date?.takeIf { it <= LocalDate.now() }?.let { date = it }
+                data.km?.let {
+                    km = it.km.toString()
+                    kmNote = it.note
+                }
+                data.date?.takeIf { it <= LocalDate.now() }?.let { date = it }
             }
         }
         val last = refuels.lastOrNull()
         DateField("Fecha", date) { date = it }
         Field(
-            "Cuentakilómetros", km, { km = it }, keyboard = KeyboardType.Number, suffix = "km",
+            "Cuentakilómetros", km, { km = it; kmNote = "" }, keyboard = KeyboardType.Number, suffix = "km",
             support = kmValue?.let { kmWarning(refuels, refuel?.id ?: 0, date, it) }
+                ?: kmNote.ifEmpty { null }
                 ?: last?.takeIf { refuel == null }?.let { "Último: ${km(it.km)}" },
             isError = kmValue?.let { kmWarning(refuels, refuel?.id ?: 0, date, it) } != null,
         )
         Field(
-            "Litros", amounts[Amount.LITERS], { amounts = amounts.type(Amount.LITERS, it) },
+            "Litros", amounts[Amount.LITERS], { amounts = amounts.type(Amount.LITERS, it); amountsNote = "" },
             keyboard = KeyboardType.Decimal, suffix = "L",
         )
         Field(
-            "Precio", amounts[Amount.PRICE], { amounts = amounts.type(Amount.PRICE, it) },
+            "Precio", amounts[Amount.PRICE], { amounts = amounts.type(Amount.PRICE, it); amountsNote = "" },
             keyboard = KeyboardType.Decimal, suffix = "€/L",
         )
         Field(
-            "Importe", amounts[Amount.TOTAL], { amounts = amounts.type(Amount.TOTAL, it) },
+            "Importe", amounts[Amount.TOTAL], { amounts = amounts.type(Amount.TOTAL, it); amountsNote = "" },
             keyboard = KeyboardType.Decimal, suffix = "€",
-            support = amounts.mismatch?.let { "Litros × precio son ${euros(it)}. Se guardará el importe que has escrito." },
+            support = amounts.mismatch?.let { "Litros × precio son ${euros(it)}. Se guardará el importe que has escrito." }
+                ?: amountsNote.ifEmpty { null },
         )
         SwitchRow("Depósito lleno", full) { full = it }
         SwitchRow("Me faltó apuntar algún repostaje anterior", missed) { missed = it }
@@ -165,49 +185,81 @@ fun RefuelForm(
     }
 }
 
-/** Foto o imagen del tique: rellena lo que consiga leer. */
+/**
+ * Hace o elige las fotos y lee lo que pueda. Con la cámara van seguidas, primero la del surtidor y luego la del
+ * cuadro; si solo se hace una, se lee esa. Con [startCamera] la cámara se abre nada más entrar.
+ */
 @Composable
-private fun ReceiptButtons(onRead: (Receipt) -> Unit) {
+private fun PhotoButtons(startCamera: Boolean, lastKm: (LocalDate) -> Int?, onRead: (PhotoData) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var reading by remember { mutableStateOf(false) }
     var status by rememberSaveable { mutableStateOf("") }
+    var shot by rememberSaveable { mutableIntStateOf(0) }
+    var started by rememberSaveable { mutableStateOf(false) }
 
-    fun read(image: Uri) {
+    fun read(images: List<Uri>) {
         reading = true
-        status = "Leyendo el tique…"
+        status = "Leyendo…"
         scope.launch {
-            val receipt = try {
-                withContext(Dispatchers.IO) { readReceipt(context, image) }
+            val data = try {
+                withContext(Dispatchers.IO) { readPhotos(context, images, lastKm) }
             } catch (_: IOException) {
-                null
+                PhotoData()
+            } finally {
+                deleteCameraPhotos(context)
+                reading = false
             }
-            reading = false
-            status = if (receipt == null || receipt.isEmpty) {
-                "No he encontrado los datos en la imagen. Prueba con más luz y el tique estirado."
-            } else {
-                onRead(receipt)
-                "Revisa los datos leídos y añade los km."
+            val amounts = data.receipt?.takeUnless { it.isEmpty }
+            status = when {
+                amounts == null && data.km == null ->
+                    "No he encontrado los datos. Prueba de frente, más cerca y sin reflejos en los números."
+                amounts == null -> "He leído los km, pero no el surtidor ni el tique."
+                data.km == null -> "He leído el repostaje, pero no los km."
+                data.date == null -> "Revisa los datos y la fecha: la foto no la trae."
+                else -> "Revisa los datos antes de guardar."
             }
+            onRead(data)
         }
     }
 
-    val gallery = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(::read) }
-    val camera = rememberLauncherForActivityResult(TakePicture()) { if (it) read(receiptPhoto(context)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({
-            try {
-                camera.launch(receiptPhoto(context))
-            } catch (_: ActivityNotFoundException) {
-                status = "No hay ninguna aplicación de cámara."
-            }
-        }, Modifier.weight(1f), enabled = !reading) {
-            AppIcon(R.drawable.ic_camera, null)
-            Text("Foto del tique", Modifier.padding(start = 8.dp))
-        }
-        OutlinedButton({ gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, enabled = !reading) {
-            Text("Elegir imagen")
+    val gallery = rememberLauncherForActivityResult(PickMultipleVisualMedia(MAX_PHOTOS)) { if (it.isNotEmpty()) read(it) }
+    lateinit var takePhoto: (Int) -> Unit
+    val camera = rememberLauncherForActivityResult(TakePicture()) { taken ->
+        when {
+            taken && shot == 0 -> takePhoto(1)
+            taken -> read(listOf(cameraPhoto(context, 0), cameraPhoto(context, 1)))
+            shot == 1 -> read(listOf(cameraPhoto(context, 0)))
         }
     }
-    if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    takePhoto = { index ->
+        shot = index
+        try {
+            camera.launch(cameraPhoto(context, index))
+            val what = if (index == 0) "Foto 1 de 2: el surtidor o el tique" else "Foto 2 de 2: el cuadro, con los km y el parcial"
+            Toast.makeText(context, what, Toast.LENGTH_LONG).show()
+        } catch (_: ActivityNotFoundException) {
+            status = "No hay ninguna aplicación de cámara."
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (startCamera && !started) {
+            started = true
+            takePhoto(0)
+        }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ takePhoto(0) }, Modifier.weight(1f), enabled = !reading) {
+            AppIcon(R.drawable.ic_camera, null)
+            Text("Hacer fotos", Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton(
+            { gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, Modifier.weight(1f), enabled = !reading,
+        ) { Text("Elegir fotos") }
+    }
+    Text(
+        status.ifEmpty { "Surtidor o tique, y cuadro con los km. Antes de poner el parcial a cero." },
+        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+    )
 }

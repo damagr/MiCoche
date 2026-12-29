@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +48,10 @@ fun HomeScreen(vm: CarViewModel, garage: Garage, padding: PaddingValues, open: (
                 if (state.downloading) "Descargando…" else "Actualizar",
                 if (state.failed) "No se ha podido descargar. Toca para reintentarlo." else "Hay una versión nueva.",
             ) { if (!state.downloading) vm.installUpdate() }
+        }
+        Button({ open(Screen.EditRefuel(null, camera = true)) }, Modifier.fillMaxWidth()) {
+            AppIcon(R.drawable.ic_camera, null)
+            Text("Repostar con fotos", Modifier.padding(start = 8.dp))
         }
         val deadlines = garage.deadlines.filter { it.urgency(today) != Urgency.OK }
         val services = nextServices(garage, today).filter { it.urgency != Urgency.OK }

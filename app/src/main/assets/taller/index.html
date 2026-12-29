@@ -25,17 +25,17 @@ import {OrbitControls} from './three/OrbitControls.js';
 import {GLTFLoader} from './three/GLTFLoader.js';
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z), msg=document.getElementById('msg');
-// Las claves son las de CarPart en la app. match: piezas que se iluminan · skip: las que cuelgan de ellas y no.
+// Las claves son las de CarPart en la app. match: grupos del modelo que se iluminan.
 // at/from: punto mirado y posición de la cámara.
 const PARTS={
- ENGINE:{match:/^Engine/,at:V(0,.5,1.95),from:V(2.4,2.3,5)},
- BRAKES:{match:/Brake(Disc|Pad)/,at:V(.95,.4,1.48),from:V(3.7,.95,2.8)},
- TYRES:{match:/^Wheel(Front|Rear)[LR](_\d+)?$/,skip:/Brake|Rim/,at:V(.8,.4,1),from:V(4.2,.95,3.6)},
- CABIN:{match:/^InteriorDash/,at:V(0,.65,1.5),from:V(-2.4,2.8,-1)},
- WIPERS:{match:/^BodyWindshieldWipers/,at:V(.05,.88,1.4),from:V(-1.5,2.2,4.1)},
- LIGHTS:{match:/^BodyHeadlights/,at:V(.2,.6,2.2),from:V(1.7,1.1,5.4)},
- AXLES:{match:/^Axles/,at:V(0,.35,.1),from:V(5.2,1.8,2.2)}};
-const HOME={at:V(0,.5,.2),from:V(4.5,1.6,5.5)};
+ ENGINE:{match:/^Engine/,at:V(0,.6,1.5),from:V(2.5,2.1,5)},
+ BRAKES:{match:/^Brake/,at:V(.8,.36,1.1),from:V(4.3,1.05,3.1)},
+ TYRES:{match:/^Tyres/,at:V(.7,.4,.7),from:V(4.6,1.05,3.8)},
+ CABIN:{match:/^Dash/,at:V(0,.85,.75),from:V(-2.3,2.7,3.6)},
+ WIPERS:{match:/^Wipers/,at:V(0,.95,1),from:V(-1.5,2.2,4.3)},
+ LIGHTS:{match:/^(Head|Tail)lights/,at:V(.2,.62,1.7),from:V(2,1.15,5.2)},
+ AXLES:{match:/^Suspension/,at:V(0,.45,0),from:V(5,1.7,2.6)}};
+const HOME={at:V(0,.6,0),from:V(3.9,1.45,4.6)};
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 try{
@@ -44,7 +44,7 @@ try{
   const scene=new THREE.Scene(); scene.background=new THREE.Color('#100e0d'); scene.fog=new THREE.Fog('#100e0d',9,21);
   const camera=new THREE.PerspectiveCamera(38,1,.1,60);
   const controls=new OrbitControls(camera,canvas);
-  Object.assign(controls,{enableDamping:true,enablePan:false,minDistance:1.6,maxDistance:8.2,maxPolarAngle:1.52,autoRotate:!still,autoRotateSpeed:.7});
+  Object.assign(controls,{enableDamping:true,enablePan:false,minDistance:3.6,maxDistance:6.8,minPolarAngle:.95,maxPolarAngle:1.5,autoRotate:!still,autoRotateSpeed:.7});
   controls.target.copy(HOME.at);
 
   const box=(parent,w,h,d,x,y,z,mat)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);parent.add(m);return m};
@@ -82,21 +82,49 @@ try{
   scene.add(new THREE.HemisphereLight('#ffe9d6','#2a211c',.5));
   for(const[x,z,k]of[[2.5,4,60],[-2.5,-3.5,45]]){const l=new THREE.SpotLight('#fff0dd',k,14,.7,.8);l.position.set(x,4.3,z);l.target.position.set(0,.3,0);scene.add(l,l.target)}
 
-  const car=(await new GLTFLoader().loadAsync('coche.glb')).scene, meshes=[], paint=[];
+  // Si el móvil descarta la gráfica, los reflejos no se recuperan solos: se vuelve a cargar todo.
+  canvas.addEventListener('webglcontextlost',()=>setTimeout(()=>location.reload(),300));
+
+  const phys=o=>new THREE.MeshPhysicalMaterial(o), std=o=>new THREE.MeshStandardMaterial({roughness:.55,...o});
+  const LOOK={
+    Paint:phys({metalness:.1,roughness:.34,clearcoat:1,clearcoatRoughness:.04}),
+    Black:phys({color:'#0b0c0d',roughness:.3,clearcoat:.8}), Trim:std({color:'#1b1c1d'}), Under:std({color:'#121213',roughness:.9}),
+    Chrome:std({color:'#c9ccce',metalness:1,roughness:.22}), Interior:std({color:'#2b2725',roughness:.85}),
+    Glass:phys({color:'#0a0d0f',roughness:.04,clearcoat:1,transparent:true,opacity:.86}),
+    Windscreen:phys({color:'#0a0d0f',roughness:.04,clearcoat:1,transparent:true,opacity:.6}),
+    HeadlightGlass:phys({color:'#dfe8ee',roughness:.03,transparent:true,opacity:.22}),
+    Headlights:std({color:'#dfe3e6',metalness:.5,roughness:.25,emissive:'#cfe2ff',emissiveIntensity:.35}),
+    Taillights:phys({color:'#7a0508',roughness:.15,clearcoat:1,emissive:'#ff1a10',emissiveIntensity:.25}),
+    Rims:std({color:'#8f9498',metalness:.9,roughness:.3}), Tyres:std({color:'#0e0e0f',roughness:.92}),
+    BrakeDisc:std({color:'#8a8d90',metalness:.9,roughness:.4}), BrakePad:std({color:'#3a3c3e',metalness:.4})};
+  const car=(await new GLTFLoader().loadAsync('coche.glb')).scene, meshes=[];
+  // Piezas que el modelo no trae. Solo se ven al señalarlas, a través de la carrocería.
+  const hidden={}, inside=(name,geometry,x,y,z,rx=0,ry=0,rz=0)=>{
+    const g=hidden[name]??=car.add(new THREE.Group()).children.at(-1);g.name=name;
+    const m=new THREE.Mesh(geometry,std({color:'#777',metalness:.5}));m.position.set(x,y,z);m.rotation.set(rx,ry,rz);g.add(m)};
+  const block=(w,h,d)=>new THREE.BoxGeometry(w,h,d), rod=(r,l)=>new THREE.CylinderGeometry(r,r,l,20);
+  inside('Engine',block(.62,.34,.42),0,.42,1.5);inside('Engine',block(.56,.12,.3),0,.66,1.5,.12);
+  for(let i=0;i<4;i++){inside('Engine',rod(.035,.1),-.2+i*.135,.75,1.51,.12);inside('Engine',new THREE.TorusGeometry(.13,.028,10,20,Math.PI),-.2+i*.135,.58,1.72,0,Math.PI/2)}
+  inside('Engine',block(.6,.09,.1),0,.48,1.84);inside('Engine',rod(.1,.05),.36,.36,1.5,0,0,Math.PI/2);inside('Engine',rod(.06,.05),.36,.58,1.58,0,0,Math.PI/2);
+  inside('Engine',block(.24,.2,.32),-.52,.62,1.45);inside('Engine',rod(.05,.16),.2,.34,1.78,Math.PI/2);
+  inside('Dash',block(1.3,.2,.34),0,.84,.86,-.15);inside('Dash',block(.24,.34,.3),0,.66,.72,-.5);
+  inside('Dash',new THREE.TorusGeometry(.18,.02,12,32),.36,.86,.6,-.35);inside('Dash',block(.3,.03,.03),.36,.86,.6,-.35);
+  for(const x of[-.5,-.1,.1,.62])inside('Dash',rod(.045,.03),x,.88,.68,Math.PI/2-.15);
+  for(const z of[1.33,-1.31]){inside('Suspension',rod(.03,1.3),0,.34,z,0,0,Math.PI/2);
+    for(const x of[-.6,.6]){inside('Suspension',rod(.022,.5),x,.6,z,0,0,x*.15);inside('Suspension',rod(.075,.02),x,.84,z);inside('Suspension',block(.34,.03,.12),x*.75,.27,z);
+      for(let i=0;i<6;i++)inside('Suspension',new THREE.TorusGeometry(.062,.011,8,20),x,.5+i*.055,z,Math.PI/2+.12)}}
+  inside('Wipers',block(.62,.018,.022),.3,.965,1.075,0,.1,-.03);inside('Wipers',block(.52,.018,.022),-.32,.965,1.075,0,.1,.03);
   scene.add(car);
   car.traverse(o=>{ if(!o.isMesh)return;
-    const names=[];for(let n=o;n&&n!==car;n=n.parent)names.push(n.name);
-    const m=o.material=o.material.clone();
-    if(m.transmission>0||m.name==='Glass'){m.transmission=0;m.transparent=true;m.opacity=.28;m.color.set('#0c1013');m.roughness=.03;m.metalness=0}
-    if(m.name.startsWith('Paint 1')){m.map=null;m.iridescence=0;m.metalness=.15;m.roughness=.32;m.clearcoat=1;m.clearcoatRoughness=.03;paint.push(m)}
-    if(m.name.startsWith('Paint 2')){m.map=null;m.iridescence=0;m.color.set('#121314');m.metalness=.4;m.roughness=.3;m.clearcoat=1}
-    m.userData={opacity:m.opacity,transparent:m.transparent,emissive:m.emissive.clone(),power:m.emissiveIntensity,map:m.emissiveMap};
-    meshes.push({m,names,fade:1,hot:0}); });
+    const name=LOOK[o.name]?o.name:o.parent.name, m=o.material=LOOK[name]??o.material;
+    m.userData={opacity:m.opacity,transparent:m.transparent,emissive:m.emissive.clone(),power:m.emissiveIntensity};
+    meshes.push({m,o,name,inside:!LOOK[name]&&name!=='Wipers',fade:1,hot:0}); });
   const mirror=car.clone();mirror.scale.y*=-1;scene.add(mirror); // comparte los materiales: también se ilumina y se vuelve translúcido
+  mirror.traverse(o=>{if(hidden[o.name])o.visible=false});
 
   let move=null, shown={part:null}, part=null;
   function go(view){
-    controls.autoRotate=false;
+    controls.autoRotate=false;controls.minDistance=view===HOME?3.6:2.6;
     const s=o=>new THREE.Spherical().setFromVector3(o), a=s(camera.position.clone().sub(controls.target)), b=s(view.from.clone().sub(view.at));
     let turn=b.theta-a.theta;turn-=Math.round(turn/(2*Math.PI))*2*Math.PI;
     move={t:still?1:0,a,b,turn,at0:controls.target.clone(),at1:view.at};
@@ -104,7 +132,7 @@ try{
   controls.addEventListener('start',()=>{move=null;controls.autoRotate=false});
   const HOT=new THREE.Color();
   function sync(){
-    if(wanted.paint!==shown.paint)paint.forEach(m=>m.color.set(wanted.paint));
+    if(wanted.paint!==shown.paint)LOOK.Paint.color.set(wanted.paint);
     if(wanted.hot!==shown.hot)HOT.set(wanted.hot);
     if(wanted.part!==shown.part){part=PARTS[wanted.part]??null;go(part??HOME)}
     shown={...wanted};
@@ -112,7 +140,7 @@ try{
 
   function size(){
     const w=innerWidth,h=innerHeight;if(!w||!h)return;
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(w,h,false);
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setSize(w,h,false);
     camera.aspect=w/h;
     camera.fov=THREE.MathUtils.clamp(46/camera.aspect,30,60); // que el coche entero quepa a lo ancho
     camera.updateProjectionMatrix();
@@ -128,20 +156,23 @@ try{
       camera.position.setFromSpherical(new THREE.Spherical(a.radius+(b.radius-a.radius)*k,a.phi+(b.phi-a.phi)*k,a.theta+move.turn*k)).add(controls.target);
       if(move.t===1)move=null; }
     controls.update();
+    // Dentro del garaje: ni paredes, ni techo.
+    camera.position.set(THREE.MathUtils.clamp(camera.position.x,-6.8,6.8),THREE.MathUtils.clamp(camera.position.y,.3,4),THREE.MathUtils.clamp(camera.position.z,-6.6,6.8));camera.lookAt(controls.target);
     const pulse=still?1:.75+.25*Math.sin(clock.elapsedTime*3.2), e=still?1:1-Math.exp(-dt*5);
     for(const x of meshes){
-      const on=!!part&&x.names.some(n=>part.match.test(n))&&!(part.skip&&x.names.some(n=>part.skip.test(n)));
-      x.fade+=((part&&!on?.1:1)-x.fade)*e; x.hot+=((on?1:0)-x.hot)*e;
-      const u=x.m.userData, solid=x.fade>.985, clear=u.transparent||!solid, map=x.hot>.05?null:u.map;
+      const on=!!part&&part.match.test(x.name);
+      x.fade+=((part&&!on?.17:1)-x.fade)*e; x.hot+=((on?1:0)-x.hot)*e;
+      if(x.inside)x.o.visible=x.hot>.03;
+      const u=x.m.userData, solid=x.fade>.985, clear=u.transparent||!solid;
       x.m.opacity=u.opacity*x.fade; x.m.depthWrite=solid&&!u.transparent;
-      if(x.m.transparent!==clear||x.m.emissiveMap!==map){x.m.transparent=clear;x.m.emissiveMap=map;x.m.needsUpdate=true}
+      if(x.m.transparent!==clear){x.m.transparent=clear;x.m.needsUpdate=true}
       x.m.emissive.copy(u.emissive).multiplyScalar(u.power).lerp(HOT,x.hot);x.m.emissiveIntensity=1-x.hot*(1-.55*pulse);
     }
     renderer.render(scene,camera);
   });
   msg.remove();
 }catch(err){
-  console.error(err);msg.textContent='Este móvil no puede mostrar el coche en 3D. El resto del taller funciona igual.';
+  console.error(err);msg.textContent='No he podido mostrar el coche. Toca aquí para reintentarlo.';msg.style.pointerEvents='auto';msg.onclick=()=>location.reload();
 }
 </script>
 </body>
