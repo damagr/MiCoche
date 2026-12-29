@@ -51,6 +51,21 @@ enum class CarColor(val label: String, val hex: String) {
     BROWN("Marrón", "#4a3425"),
 }
 
+/** Decide qué vehículo se ve en el taller: [file] es su modelo en assets/taller/coches. */
+enum class VehicleType(val label: String, val file: String) {
+    CITY("Urbano", "urbano"),
+    HATCHBACK("Compacto", "compacto"),
+    SEDAN("Sedán", "sedan"),
+    ESTATE("Familiar", "familiar"),
+    COUPE("Coupé", "coupe"),
+    SPORT("Deportivo", "deportivo"),
+    MINIVAN("Monovolumen", "monovolumen"),
+    SUV("SUV", "suv"),
+    OFFROAD("Todoterreno", "todoterreno"),
+    PICKUP("Pickup", "pickup"),
+    MOTORCYCLE("Moto", "moto"),
+}
+
 enum class DeadlineType(val label: String) {
     ITV("ITV"),
     INSURANCE("Seguro"),
@@ -71,6 +86,7 @@ data class Vehicle(
     val tankMl: Int? = null,
     val fuel: Fuel = Fuel.G95,
     @ColumnInfo(defaultValue = "WHITE") val color: CarColor = CarColor.WHITE,
+    @ColumnInfo(defaultValue = "HATCHBACK") val type: VehicleType = VehicleType.HATCHBACK,
     val guid: String? = null,
 )
 
@@ -259,9 +275,15 @@ private val ADD_COLOR = object : Migration(1, 2) {
     }
 }
 
+private val ADD_TYPE = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Vehicle ADD COLUMN type TEXT NOT NULL DEFAULT 'HATCHBACK'")
+    }
+}
+
 @Database(
     entities = [Vehicle::class, Refuel::class, Service::class, ServicePlan::class, Deadline::class, Parking::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -274,7 +296,7 @@ abstract class CarDatabase : RoomDatabase() {
         /** Una sola instancia: la comparten la pantalla y los avisos en segundo plano. */
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, CarDatabase::class.java, "micoche.db")
-                .addMigrations(ADD_COLOR).build().also { instance = it }
+                .addMigrations(ADD_COLOR, ADD_TYPE).build().also { instance = it }
         }
     }
 }

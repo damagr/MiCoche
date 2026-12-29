@@ -36,7 +36,7 @@ fun DataScreen(vm: CarViewModel, hasData: Boolean, onBack: () -> Unit) {
         OutlinedButton({ fuelio.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Importar de Fuelio") }
         SectionTitle("Créditos")
         Text(
-            "Coches en 3D: Audi+s3, de RADMATTER12, y Generic passenger car pack, de Comrade1280, en Sketchfab. Licencia CC BY 4.0, simplificados y con otros materiales.",
+            "Vehículos en 3D: Audi+s3, de RADMATTER12; Generic passenger car pack, de Comrade1280, y 125cc Naked Motorcycle, de drydoctoregg, en Sketchfab. Licencia CC BY 4.0, simplificados y con otros materiales.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

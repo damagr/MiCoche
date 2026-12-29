@@ -20,20 +20,13 @@ import androidx.webkit.WebViewClientCompat
 
 private const val PAGE = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/taller/index.html"
 
-/** Coches que hay en assets/taller/coches. */
-enum class CarModel(val file: String) {
-    A3("a3"),
-    GENERIC("generico"),
-    ;
+private val A3_NAME = Regex("""\b(a|s|rs) ?3\b""", RegexOption.IGNORE_CASE)
 
-    companion object {
-        private val A3_NAME = Regex("""\b(a|s|rs) ?3\b""", RegexOption.IGNORE_CASE)
-
-        /** El de su marca y modelo o, si no lo hay, un coche corriente. */
-        fun of(vehicle: Vehicle) =
-            if (vehicle.make.contains("audi", ignoreCase = true) && A3_NAME.containsMatchIn(vehicle.model)) A3 else GENERIC
-    }
-}
+/** Archivo de assets/taller/coches: el Audi A3 tiene modelo propio; los demás, uno sin marca de su tipo. */
+fun modelFile(vehicle: Vehicle) =
+    if (vehicle.type != VehicleType.MOTORCYCLE && vehicle.make.contains("audi", ignoreCase = true) &&
+        A3_NAME.containsMatchIn(vehicle.model)
+    ) "a3" else vehicle.type.file
 
 /**
  * El coche en 3D es una página con three.js incluida en la app (assets/taller); no usa la red.
@@ -78,8 +71,8 @@ class Workshop(private val context: Context) {
         loadUrl(PAGE)
     }
 
-    fun show(part: CarPart?, highlight: String, paint: String, model: CarModel) {
-        val next = "show(${part?.let { "'$it'" }},'$highlight','$paint','${model.file}')"
+    fun show(part: CarPart?, highlight: String, paint: String, model: String) {
+        val next = "show(${part?.let { "'$it'" }},'$highlight','$paint','$model')"
         if (next == call) return
         call = next
         if (ready) web?.evaluateJavascript(call, null)
@@ -116,8 +109,8 @@ fun WorkshopView(workshop: Workshop, vehicle: Vehicle, part: CarPart?, urgency: 
                 onResume()
             }
         },
-        modifier = modifier.semantics { contentDescription = "Coche en 3D" },
+        modifier = modifier.semantics { contentDescription = "${vehicle.type.label} en 3D" },
         onRelease = { it.onPause() },
-        update = { workshop.show(part, highlight, vehicle.color.hex, CarModel.of(vehicle)) },
+        update = { workshop.show(part, highlight, vehicle.color.hex, modelFile(vehicle)) },
     )
 }

@@ -18,6 +18,7 @@ fun VehicleForm(vehicle: Vehicle?, onBack: () -> Unit, onSave: (Vehicle) -> Unit
     var tank by rememberSaveable { mutableStateOf(initial.tankMl?.let { scaledText(it, 3) }.orEmpty()) }
     var fuel by rememberSaveable { mutableStateOf(initial.fuel) }
 
+    var type by rememberSaveable { mutableStateOf(initial.type) }
     var color by rememberSaveable { mutableStateOf(initial.color) }
 
     SubScreen(
@@ -27,7 +28,7 @@ fun VehicleForm(vehicle: Vehicle?, onBack: () -> Unit, onSave: (Vehicle) -> Unit
             onSave(
                 initial.copy(
                     name = name.trim(), make = make.trim(), model = model.trim(), year = year.toIntOrNull(),
-                    plate = plate.trim().uppercase(), tankMl = parseScaled(tank, 3), fuel = fuel, color = color,
+                    plate = plate.trim().uppercase(), tankMl = parseScaled(tank, 3), fuel = fuel, color = color, type = type,
                 ),
             )
         },
@@ -35,6 +36,7 @@ fun VehicleForm(vehicle: Vehicle?, onBack: () -> Unit, onSave: (Vehicle) -> Unit
         onDelete = vehicle?.let { { onDelete(it) } },
         deleteMessage = "Se borrarán también sus repostajes, mantenimientos y avisos. No se puede deshacer.",
     ) {
+        Choice("Tipo", type, VehicleType.entries, VehicleType::label) { type = it }
         Field("Nombre", name, { name = it })
         Field("Marca", make, { make = it })
         Field("Modelo", model, { model = it })

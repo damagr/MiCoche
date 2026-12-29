@@ -63,7 +63,7 @@ class ImportTest {
     @Test fun rechazaCopiasDañadas() {
         val text = writeBackup(garage)
         listOf(
-            "", "{}", text.dropLast(20), text.replace("\"version\": 2", "\"version\": 99"),
+            "", "{}", text.dropLast(20), text.replace("\"version\": 3", "\"version\": 99"),
             text.replace("2026-01-02", "2026-13-02"), text.replace("\"vehicleId\": 3", "\"vehicleId\": 4"),
         ).forEach { assertThrows(it.take(40), ImportException::class.java) { readBackup(it) } }
     }

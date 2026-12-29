@@ -11,9 +11,10 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 </style>
 <script type="importmap">{"imports":{"three":"./three/three.module.js"}}</script>
 <script>
-// La app llama a show() cuando cambia algo; puede hacerlo antes de que el coche haya cargado.
-const wanted={part:null,hot:'#ff6a3d',paint:'#f2f3f1',model:'generico'};
-function show(part,hot,paint,model){Object.assign(wanted,{part,hot,paint,model})}
+// La app llama a show() cuando cambia algo, también mientras se carga. Hasta la primera vez no se sabe qué vehículo es.
+const wanted={part:null,hot:'#ff6a3d',paint:'#f2f3f1',model:null};
+let start; const started=new Promise(done=>start=done);
+function show(part,hot,paint,model){Object.assign(wanted,{part,hot,paint,model});start()}
 </script>
 </head>
 <body>
@@ -35,11 +36,30 @@ const PARTS={
  WIPERS:{match:/^Wipers/,at:V(0,.95,1),from:V(-1.5,2.2,4.3)},
  LIGHTS:{match:/^(Head|Tail)lights/,at:V(.2,.62,1.7),from:V(2,1.15,5.2)},
  AXLES:{match:/^Suspension/,at:V(0,.45,0),from:V(5,1.7,2.6)}};
+// La moto trae sus propias piezas y se mira desde más cerca.
+const MOTO={
+ ENGINE:{match:/^Engine/,at:V(0,.5,.1),from:V(-2.2,.95,1.3)},
+ BRAKES:{match:/^Brake/,at:V(0,.4,.3),from:V(-2,.8,2)},
+ TYRES:{match:/^Tyres/,at:V(0,.4,0),from:V(-2.3,.75,1.7)},
+ LIGHTS:{match:/^(Head|Tail)lights/,at:V(0,.8,.5),from:V(-1.1,1.2,2.7)},
+ AXLES:{match:/^Suspension/,at:V(0,.5,0),from:V(-2.4,.95,1.2)},
+ HOME:{at:V(0,.52,0),from:V(-2,.95,2.3)}};
 // Modelos: coches/<nombre>.glb, en metros, con el morro hacia +Z y las piezas agrupadas con los nombres de LOOK.
-// front/rear: ejes · track: del centro a la rueda · dash, wipers: alto y fondo de esas piezas.
+// front/rear: ejes · track: del centro a la rueda · dash, wipers: alto y fondo de esas piezas, junto al parabrisas.
+const car=(front,rear,track,y,z)=>({front,rear,track,dash:[y-.07,z-.2],wipers:[y,z+.05]});
 const MODELS={
  a3:{front:1.33,rear:-1.31,track:.8,dash:[.84,.86],wipers:[.965,1.075]},
- generico:{front:1.3,rear:-1.3,track:.78,dash:[.92,.95],wipers:[1.0,1.2]}};
+ urbano:car(1.09,-1.25,0.63,0.96,1.13),
+ compacto:car(1.26,-1.34,0.75,1.01,1.13),
+ sedan:car(1.42,-1.38,0.74,0.96,1.07),
+ familiar:car(1.43,-1.39,0.75,0.97,1.09),
+ coupe:car(1.24,-1.27,0.69,0.92,0.78),
+ deportivo:car(1.23,-1.5,0.76,0.77,1.15),
+ monovolumen:car(1.53,-1.4,0.72,1.18,1.58),
+ suv:car(1.43,-1.3,0.73,1.23,1.07),
+ todoterreno:car(1.3,-1.17,0.78,1.22,0.52),
+ pickup:car(1.69,-1.46,0.72,1.21,1.34),
+ moto:{views:MOTO}};
 const HOME={at:V(0,.6,0),from:V(3.9,1.45,4.6)};
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -47,7 +67,8 @@ function fail(err){
   console.error(err);document.body.append(msg);
   msg.textContent='No he podido mostrar el coche. Toca aquí para reintentarlo.';msg.style.pointerEvents='auto';msg.onclick=()=>location.reload();
 }
-try{
+// Dentro de una función para que esperar a show() no retrase el fin de la carga, que es cuando la app lo llama.
+(async()=>{try{
   const canvas=document.getElementById('view'), renderer=new THREE.WebGLRenderer({canvas,antialias:true});
   renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
   const scene=new THREE.Scene(); scene.background=new THREE.Color('#100e0d'); scene.fog=new THREE.Fog('#100e0d',9,21);
@@ -86,8 +107,9 @@ try{
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(15,15),new THREE.MeshStandardMaterial({map:noise([30,27,25],8,4),roughness:.42,transparent:true,opacity:.8,envMapIntensity:.4}));
   floor.rotation.x=-Math.PI/2;scene.add(floor);
   const ring=new THREE.Mesh(new THREE.RingGeometry(2.72,2.76,96),coral);ring.rotation.x=-Math.PI/2;ring.position.y=.004;scene.add(ring);
+  let shadow;
   { const c=document.createElement('canvas');c.width=128;c.height=256;const g=c.getContext('2d');g.filter='blur(14px)';g.fillStyle='#000';g.fillRect(26,30,76,196);
-    const s=new THREE.Mesh(new THREE.PlaneGeometry(3.7,6),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,opacity:.85,depthWrite:false}));s.rotation.x=-Math.PI/2;s.position.set(0,.006,.24);scene.add(s); }
+    const s=new THREE.Mesh(new THREE.PlaneGeometry(3.7,6),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,opacity:.85,depthWrite:false}));s.rotation.x=-Math.PI/2;s.position.set(0,.006,.1);scene.add(s);shadow=s; }
   scene.add(new THREE.HemisphereLight('#ffe9d6','#2a211c',.5));
   for(const[x,z,k]of[[2.5,4,60],[-2.5,-3.5,45]]){const l=new THREE.SpotLight('#fff0dd',k,14,.7,.8);l.position.set(x,4.3,z);l.target.position.set(0,.3,0);scene.add(l,l.target)}
 
@@ -105,19 +127,22 @@ try{
     Headlights:std({color:'#dfe3e6',metalness:.5,roughness:.25,emissive:'#cfe2ff',emissiveIntensity:.35}),
     Taillights:phys({color:'#7a0508',roughness:.15,clearcoat:1,emissive:'#ff1a10',emissiveIntensity:.25}),
     Rims:std({color:'#8f9498',metalness:.9,roughness:.3}), Tyres:std({color:'#0e0e0f',roughness:.92}),
-    BrakeDisc:std({color:'#8a8d90',metalness:.9,roughness:.4}), BrakePad:std({color:'#3a3c3e',metalness:.4})};
-  let car=null, mirror=null, meshes=[], loaded=null;
+    BrakeDisc:std({color:'#8a8d90',metalness:.9,roughness:.4}), BrakePad:std({color:'#3a3c3e',metalness:.4}),
+    // Solo en la moto; en los coches van por dentro.
+    Parts:std({metalness:.35}), Engine:std({metalness:.6,roughness:.45}), EngineChain:std({color:'#8a8d90',metalness:.9,roughness:.35}), Suspension:std({metalness:.6,roughness:.35})};
+  let car=null, mirror=null, views=null, meshes=[], loaded=null;
   async function load(model){
     loaded=model;
-    const spec=MODELS[model]??MODELS.generico, next=(await new GLTFLoader().loadAsync(`coches/${MODELS[model]?model:'generico'}.glb`)).scene;
+    const spec=MODELS[model]??MODELS.compacto, next=(await new GLTFLoader().loadAsync(`coches/${MODELS[model]?model:'compacto'}.glb`)).scene;
     if(loaded!==model)return; // se ha cambiado de coche mientras cargaba
     for(const old of[car,mirror])if(old){scene.remove(old);old.traverse(o=>o.geometry?.dispose())}
-    car=next;meshes=[];
+    car=next;meshes=[];views=spec.views;shadow.scale.set(views?.45:1,views?.5:1,1);
     // Piezas que los modelos no traen. Solo se ven al señalarlas, a través de la carrocería.
     const hidden={}, inside=(name,geometry,x,y,z,rx=0,ry=0,rz=0)=>{
       const g=hidden[name]??=car.add(new THREE.Group()).children.at(-1);g.name=name;
       const m=new THREE.Mesh(geometry,std({color:'#777',metalness:.5}));m.position.set(x,y,z);m.rotation.set(rx,ry,rz);g.add(m)};
     const block=(w,h,d)=>new THREE.BoxGeometry(w,h,d), rod=(r,l)=>new THREE.CylinderGeometry(r,r,l,20);
+    if(!views){
     const e=spec.front+.17,[dy,dz]=spec.dash,[wy,wz]=spec.wipers,t=spec.track;
     inside('Engine',block(.62,.34,.42),0,.42,e);inside('Engine',block(.56,.12,.3),0,.66,e,.12);
     for(let i=0;i<4;i++){inside('Engine',rod(.035,.1),-.2+i*.135,.75,e+.01,.12);inside('Engine',new THREE.TorusGeometry(.13,.028,10,20,Math.PI),-.2+i*.135,.58,e+.22,0,Math.PI/2)}
@@ -132,20 +157,22 @@ try{
         for(let i=0;i<6;i++)inside('Suspension',new THREE.TorusGeometry(.062,.011,8,20),x,.5+i*.055,z,Math.PI/2+.12);
         if(!brakes){const w=Math.sign(x)*(t-.02);inside('Brakes',rod(.17,.025),w,.32,z,0,0,Math.PI/2);inside('Brakes',rod(.07,.06),w,.32,z,0,0,Math.PI/2);inside('Brakes',block(.08,.2,.1),w,.36,z-.14)}}}
     inside('Wipers',block(.62,.018,.022),.3,wy,wz,0,.1,-.03);inside('Wipers',block(.52,.018,.022),-.32,wy,wz,0,.1,.03);
+    }
     scene.add(car);
     car.traverse(o=>{ if(!o.isMesh)return;
-      const name=LOOK[o.name]?o.name:o.parent.name, map=o.material.map, m=o.material=LOOK[name]?.clone()??o.material;
+      const own=o.name.replace(/_\d+$/,''), name=LOOK[own]?own:o.parent.name, // el cargador numera los nombres repetidos
+        map=o.material.map, m=o.material=LOOK[name]?.clone()??o.material;
       if(map&&LOOK[name]){m.map=map;if(name!=='Paint')m.color.set('#fff')}
       m.userData={opacity:m.opacity,transparent:m.transparent,emissive:m.emissive.clone(),power:m.emissiveIntensity};
-      meshes.push({m,o,name,inside:!LOOK[name]&&name!=='Wipers',fade:1,hot:0}); });
+      meshes.push({m,o,name,inside:!!hidden[name]&&name!=='Wipers',fade:1,hot:0}); });
     mirror=car.clone();mirror.scale.y*=-1;scene.add(mirror); // comparte los materiales: también se ilumina y se vuelve translúcido
     mirror.traverse(o=>{if(hidden[o.name])o.visible=false});
-    shown.paint=null;
+    shown.paint=null;shown.part=undefined; // se vuelve a colocar la cámara
   }
 
   let move=null, shown={part:null}, part=null;
   function go(view){
-    controls.autoRotate=false;controls.minDistance=view===HOME?3.6:2.6;
+    controls.autoRotate=false;controls.minDistance=views?1.8:view===HOME?3.6:2.6;
     const s=o=>new THREE.Spherical().setFromVector3(o), a=s(camera.position.clone().sub(controls.target)), b=s(view.from.clone().sub(view.at));
     let turn=b.theta-a.theta;turn-=Math.round(turn/(2*Math.PI))*2*Math.PI;
     move={t:still?1:0,a,b,turn,at0:controls.target.clone(),at1:view.at};
@@ -156,7 +183,7 @@ try{
     if(wanted.model!==shown.model&&shown.model)load(wanted.model).catch(fail);
     if(wanted.paint!==shown.paint)meshes.forEach(x=>{if(x.name==='Paint')x.m.color.set(wanted.paint)});
     if(wanted.hot!==shown.hot)HOT.set(wanted.hot);
-    if(wanted.part!==shown.part){part=PARTS[wanted.part]??null;go(part??HOME)}
+    if(wanted.part!==shown.part){part=(views??PARTS)[wanted.part]??null;go(part??views?.HOME??HOME)}
     shown={...wanted};
   }
 
@@ -168,8 +195,8 @@ try{
     camera.updateProjectionMatrix();
   }
   addEventListener('resize',size);size();
-  camera.position.copy(HOME.from);
-  await load(wanted.model);shown.model=wanted.model;
+  await started;await load(wanted.model);shown.model=loaded;shown.part=null; // wanted puede haber cambiado entretanto
+  controls.target.copy((views?.HOME??HOME).at);camera.position.copy((views?.HOME??HOME).from);if(views)controls.minDistance=1.8;
   const clock=new THREE.Clock();
   renderer.setAnimationLoop(()=>{
     sync();
@@ -194,7 +221,7 @@ try{
     renderer.render(scene,camera);
   });
   msg.remove();
-}catch(err){fail(err)}
+}catch(err){fail(err)}})();
 </script>
 </body>
 </html>

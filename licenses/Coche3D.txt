@@ -13,5 +13,14 @@ Generic passenger car pack, de Comrade1280.
 https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5 (obtenido de Objaverse)
 Licencia: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 
-Cambios (app/src/main/assets/taller/coches/generico.glb): solo se usa el coche de cinco puertas, con las piezas
-agrupadas, otros materiales y la pintura en blanco para poder darle cualquier color.
+Cambios (los demás coches de app/src/main/assets/taller/coches): un archivo por carrocería, con otras medidas, las
+piezas agrupadas, otros materiales y la pintura en blanco para poder darle cualquier color.
+
+--------
+
+125cc Naked Motorcycle, de drydoctoregg.
+https://sketchfab.com/3d-models/125cc-naked-motorcycle-c8c2a4c00c464c99969b1fc7503b14d2 (obtenido de Objaverse)
+Licencia: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+
+Cambios (app/src/main/assets/taller/coches/moto.glb): simplificada, con las piezas agrupadas, otros materiales, la
+pintura en blanco y la matrícula vacía.

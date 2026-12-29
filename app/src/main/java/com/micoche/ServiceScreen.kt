@@ -27,7 +27,7 @@ import java.time.LocalDate
 
 private val SERVICE_TYPES = listOf(
     "Aceite y filtro", "Filtro de aire", "Filtro de habitáculo", "Bujías", "Líquido de frenos", "Pastillas de freno",
-    "Neumáticos", "Suspensión", "Batería", "Correa de distribución", "Limpiaparabrisas", "Faros y luces", "Revisión general",
+    "Neumáticos", "Suspensión", "Batería", "Correa de distribución", "Cadena", "Limpiaparabrisas", "Faros y luces", "Revisión general",
     "Reparación",
 )
 private const val OTHER = "Otro…"
