@@ -2,7 +2,16 @@ Audi+s3, de RADMATTER12.
 https://sketchfab.com/3d-models/audis3-5ea6336e06dd49f58639aa3c5d9f3aa3 (obtenido de Objaverse)
 Licencia declarada por su autor: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 
-Cambios (app/src/main/assets/taller/coche.glb): se han quitado las líneas y los restos sueltos, se han agrupado las
+Cambios (app/src/main/assets/taller/coches/a3.glb): se han quitado las líneas y los restos sueltos, se han agrupado las
 piezas y se han cambiado los materiales. El motor, la suspensión, el salpicadero y los limpiaparabrisas son nuestros.
 
 Audi y S3 son marcas de AUDI AG. MiCoche no tiene relación con la marca.
+
+--------
+
+Generic passenger car pack, de Comrade1280.
+https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5 (obtenido de Objaverse)
+Licencia: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+
+Cambios (app/src/main/assets/taller/coches/generico.glb): solo se usa el coche de cinco puertas, con las piezas
+agrupadas, otros materiales y la pintura en blanco para poder darle cualquier color.

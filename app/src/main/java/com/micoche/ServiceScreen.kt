@@ -59,7 +59,7 @@ fun ServiceList(
 
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
         WorkshopView(
-            workshop, garage.vehicles.first().color, focus?.first, focus?.second,
+            workshop, garage.vehicles.first(), focus?.first, focus?.second,
             Modifier.fillMaxWidth().fillMaxHeight(0.38f),
         )
         LazyColumn(

@@ -20,6 +20,21 @@ import androidx.webkit.WebViewClientCompat
 
 private const val PAGE = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/taller/index.html"
 
+/** Coches que hay en assets/taller/coches. */
+enum class CarModel(val file: String) {
+    A3("a3"),
+    GENERIC("generico"),
+    ;
+
+    companion object {
+        private val A3_NAME = Regex("""\b(a|s|rs) ?3\b""", RegexOption.IGNORE_CASE)
+
+        /** El de su marca y modelo o, si no lo hay, un coche corriente. */
+        fun of(vehicle: Vehicle) =
+            if (vehicle.make.contains("audi", ignoreCase = true) && A3_NAME.containsMatchIn(vehicle.model)) A3 else GENERIC
+    }
+}
+
 /**
  * El coche en 3D es una página con three.js incluida en la app (assets/taller); no usa la red.
  * Se conserva mientras la app esté abierta, porque cargar el modelo tarda un par de segundos.
@@ -63,8 +78,8 @@ class Workshop(private val context: Context) {
         loadUrl(PAGE)
     }
 
-    fun show(part: CarPart?, highlight: String, paint: String) {
-        val next = "show(${part?.let { "'$it'" }},'$highlight','$paint')"
+    fun show(part: CarPart?, highlight: String, paint: String, model: CarModel) {
+        val next = "show(${part?.let { "'$it'" }},'$highlight','$paint','${model.file}')"
         if (next == call) return
         call = next
         if (ready) web?.evaluateJavascript(call, null)
@@ -87,7 +102,7 @@ fun rememberWorkshop(): Workshop {
 
 /** El color de la pieza dice su estado; lo ya hecho va en el color de la app. */
 @Composable
-fun WorkshopView(workshop: Workshop, color: CarColor, part: CarPart?, urgency: Urgency?, modifier: Modifier) {
+fun WorkshopView(workshop: Workshop, vehicle: Vehicle, part: CarPart?, urgency: Urgency?, modifier: Modifier) {
     val highlight = when (urgency) {
         Urgency.OK -> "#6fcf6a"
         Urgency.SOON -> "#ffb01f"
@@ -103,6 +118,6 @@ fun WorkshopView(workshop: Workshop, color: CarColor, part: CarPart?, urgency: U
         },
         modifier = modifier.semantics { contentDescription = "Coche en 3D" },
         onRelease = { it.onPause() },
-        update = { workshop.show(part, highlight, color.hex) },
+        update = { workshop.show(part, highlight, vehicle.color.hex, CarModel.of(vehicle)) },
     )
 }
