@@ -1,0 +1,131 @@
+package com.micoche
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+
+private val RADII = listOf(5, 10, 25)
+private const val MAX_SHOWN = 100
+
+@Composable
+fun StationsScreen(vm: CarViewModel, fuel: Fuel, padding: PaddingValues) {
+    val context = LocalContext.current
+    val state = vm.stations
+    val locate = rememberLocationRequest { granted ->
+        if (granted) vm.loadNearby() else vm.message = "Sin permiso de ubicación puedes elegir la provincia."
+    }
+    var byPrice by rememberSaveable { mutableStateOf(true) }
+    var radius by rememberSaveable { mutableIntStateOf(10) }
+    var town by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        if (state.list == null && !state.loading) {
+            if (canLocate(context)) vm.loadNearby() else if (state.province != null) vm.loadProvince(state.province)
+        }
+    }
+
+    val shown = remember(state, fuel, byPrice, radius, town) {
+        val here = state.here
+        val near = state.list?.stations.orEmpty().filter { fuel in it.prices }
+            .map { it to here?.let { (lat, lon) -> distanceKm(lat, lon, it.latitude, it.longitude) } }
+            .filter { (station, distance) ->
+                if (distance != null) distance <= radius else station.town.contains(town.trim(), ignoreCase = true)
+            }
+        val order = if (byPrice || here == null) {
+            compareBy<Pair<Station, Double?>>({ it.first.prices[fuel] }, { it.second })
+        } else {
+            compareBy({ it.second }, { it.first.prices[fuel] })
+        }
+        near.sortedWith(order)
+    }
+
+    LazyColumn(contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(locate, Modifier.fillMaxWidth(), enabled = !state.loading) { Text("Buscar cerca de mí") }
+                Choice(
+                    "Provincia", state.province, (1..PROVINCES.size).sortedBy { PROVINCES[it - 1].removePrefix("Á") },
+                    { it?.let { code -> PROVINCES[code - 1] } ?: "Elegir" },
+                ) { it?.let(vm::loadProvince) }
+                if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.list != null) {
+                    if (state.here != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RADII.forEach { FilterChip(radius == it, { radius = it }, { Text("$it km") }) }
+                            FilterChip(!byPrice, { byPrice = !byPrice }, { Text("Más cercanas") })
+                        }
+                    } else {
+                        Field("Filtrar por municipio", town, { town = it })
+                    }
+                    Text(
+                        "${fuel.label} · datos del Ministerio, ${state.list.date}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (shown.isEmpty()) Empty("No hay gasolineras con ${fuel.label.lowercase()} con estos filtros.")
+                }
+            }
+        }
+        items(shown.take(MAX_SHOWN), key = { it.first.id }) { (station, distance) ->
+            StationCard(
+                station, station.prices.getValue(fuel), distance,
+                onMap = {
+                    if (!openMap(context, station.latitude, station.longitude, station.name)) vm.message = NO_MAPS
+                },
+                onRefuel = {
+                    vm.screen = Screen.EditRefuel(
+                        null, RefuelDraft("${station.name}, ${station.town}", price = station.prices.getValue(fuel)),
+                    )
+                },
+            )
+        }
+        if (shown.size > MAX_SHOWN) item { Empty("Hay ${shown.size}: se muestran las $MAX_SHOWN primeras.") }
+    }
+}
+
+const val NO_MAPS = "No hay ninguna aplicación de mapas instalada."
+
+@Composable
+private fun StationCard(station: Station, price: Int, distance: Double?, onMap: () -> Unit, onRefuel: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(station.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(pricePerLiter(price), style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+                listOfNotNull(distance?.let { "${number(it, 1)} km en línea recta" }, "${station.address}, ${station.town}", station.hours)
+                    .joinToString("\n"),
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row {
+                TextButton(onMap) { Text("Cómo llegar") }
+                TextButton(onRefuel) { Text("Repostar aquí") }
+            }
+        }
+    }
+}

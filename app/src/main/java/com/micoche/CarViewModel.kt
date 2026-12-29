@@ -12,26 +12,41 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.LocalDate
+import java.time.LocalDateTime
 
-enum class Tab { HOME, REFUELS, SERVICES, STATS }
+private const val NO_LOCATION = "No se ha podido obtener la ubicación. Comprueba que está activada en el móvil."
+
+enum class Tab { HOME, REFUELS, SERVICES, STATS, STATIONS }
 
 sealed interface Screen {
     data object Tabs : Screen
     /** null para uno nuevo. */
     data class EditVehicle(val vehicle: Vehicle?) : Screen
-    data class EditRefuel(val refuel: Refuel?) : Screen
+    data class EditRefuel(val refuel: Refuel?, val draft: RefuelDraft? = null) : Screen
     data class EditService(val service: Service?) : Screen
     data class EditPlan(val plan: ServicePlan?) : Screen
     data class EditDeadline(val deadline: Deadline?) : Screen
     data object Data : Screen
     data class ImportFuelio(val export: FuelioExport) : Screen
 }
+
+/** Datos con los que empieza un repostaje nuevo. */
+data class RefuelDraft(val station: String, val price: Int)
+
+/** [here] es latitud y longitud, si se ha buscado por cercanía. */
+data class StationsState(
+    val province: Int? = null,
+    val here: Pair<Double, Double>? = null,
+    val list: StationList? = null,
+    val loading: Boolean = false,
+)
 
 class CarViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = CarDatabase.get(app).dao()
@@ -45,6 +60,14 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Aviso que se enseña en un diálogo. */
     var message by mutableStateOf<String?>(null)
+
+    var stations by mutableStateOf(StationsState(prefs.getInt("province", 0).takeIf { it > 0 }))
+        private set
+    private var stationsJob: Job? = null
+
+    /** Se está buscando la posición para el aparcamiento. */
+    var locating by mutableStateOf(false)
+        private set
 
     /** Copia leída, a falta de que el usuario confirme que reemplaza lo que hay. */
     var pendingRestore by mutableStateOf<Garage?>(null)
@@ -101,6 +124,65 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
             )
             screen = Screen.EditDeadline(next)
             message = "Hecho. El siguiente queda para el ${next.date.pretty()}: cámbialo si no es correcto."
+        }
+    }
+
+    fun save(parking: Parking) = change { dao.save(parking) }
+    fun delete(parking: Parking) = change { dao.delete(parking) }
+
+    fun park(vehicleId: Long) {
+        if (locating) return
+        locating = true
+        viewModelScope.launch {
+            val location = currentLocation(getApplication())
+            locating = false
+            if (location == null) {
+                message = NO_LOCATION
+                return@launch
+            }
+            dao.save(Parking(vehicleId, location.latitude, location.longitude, LocalDateTime.now()))
+            if (location.accuracy > 50) {
+                message = "Guardado, pero la ubicación puede fallar por unos ${location.accuracy.toInt()} m. " +
+                    "Añade una nota o actualízala en un sitio despejado."
+            }
+        }
+    }
+
+    fun loadNearby() = loadStations {
+        val location = currentLocation(getApplication())
+        if (location == null) {
+            message = NO_LOCATION
+            return@loadStations null
+        }
+        val found = withContext(Dispatchers.IO) { provinceAt(getApplication(), location) }
+        val province = found ?: stations.province
+        if (found == null) {
+            message = if (province == null) "No sé en qué provincia estás. Elígela en la lista."
+            else "No sé en qué provincia estás. Busco en ${PROVINCES[province - 1]}, la última que usaste."
+        }
+        province?.let { StationsState(it, location.latitude to location.longitude) }
+    }
+
+    fun loadProvince(province: Int) = loadStations { StationsState(province) }
+
+    /** [where] dice qué buscar, o null si no se ha podido saber. */
+    private fun loadStations(where: suspend () -> StationsState?) {
+        stationsJob?.cancel()
+        val before = stations.copy(loading = false)
+        stations = before.copy(loading = true)
+        stationsJob = viewModelScope.launch {
+            val target = where()
+            if (target == null) {
+                stations = before
+                return@launch
+            }
+            prefs.edit { putInt("province", target.province!!) }
+            stations = try {
+                target.copy(list = withContext(Dispatchers.IO) { loadStations(getApplication(), target.province!!) })
+            } catch (_: IOException) {
+                message = "No se han podido descargar los precios. Comprueba la conexión."
+                target
+            }
         }
     }
 

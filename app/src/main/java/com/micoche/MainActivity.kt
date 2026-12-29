@@ -73,7 +73,7 @@ private fun App(vm: CarViewModel) {
     when (val screen = vm.screen) {
         is Screen.EditVehicle -> VehicleForm(screen.vehicle, back, vm::save, vm::delete)
         is Screen.EditRefuel ->
-            if (garage != null) RefuelForm(screen.refuel, garage.vehicles.first(), garage.refuels, back, vm::save, vm::delete)
+            if (garage != null) RefuelForm(screen.refuel, screen.draft, garage.vehicles.first(), garage.refuels, back, vm::save, vm::delete)
         is Screen.EditService ->
             if (garage != null) ServiceForm(screen.service, garage, back, vm::save, vm::delete)
         is Screen.EditPlan ->
@@ -128,6 +128,7 @@ private val Tab.label
         Tab.REFUELS -> "Repostajes"
         Tab.SERVICES -> "Taller"
         Tab.STATS -> "Estadísticas"
+        Tab.STATIONS -> "Gasolineras"
     }
 
 private val Tab.icon
@@ -136,6 +137,7 @@ private val Tab.icon
         Tab.REFUELS -> R.drawable.ic_fuel
         Tab.SERVICES -> R.drawable.ic_service
         Tab.STATS -> R.drawable.ic_stats
+        Tab.STATIONS -> R.drawable.ic_place
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -171,10 +173,11 @@ private fun Tabs(vm: CarViewModel, all: Garage, garage: Garage) {
         // El hueco de abajo deja ver el último elemento por encima del botón flotante.
         val padding = PaddingValues(16.dp, insets.calculateTopPadding() + 8.dp, 16.dp, insets.calculateBottomPadding() + 88.dp)
         when (vm.tab) {
-            Tab.HOME -> HomeScreen(garage, padding) { vm.screen = it }
+            Tab.HOME -> HomeScreen(vm, garage, padding) { vm.screen = it }
             Tab.REFUELS -> RefuelList(garage, padding) { vm.screen = Screen.EditRefuel(it) }
             Tab.SERVICES -> ServiceList(garage, padding) { vm.screen = it }
             Tab.STATS -> StatsScreen(garage, padding)
+            Tab.STATIONS -> StationsScreen(vm, garage.vehicles.first().fuel, padding)
         }
     }
 }

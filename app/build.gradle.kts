@@ -33,6 +33,7 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.5")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     ksp("androidx.room:room-compiler:2.8.5")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 
     testImplementation("junit:junit:4.13.2")
 }

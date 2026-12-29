@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
 @Composable
-fun HomeScreen(garage: Garage, padding: PaddingValues, open: (Screen) -> Unit) {
+fun HomeScreen(vm: CarViewModel, garage: Garage, padding: PaddingValues, open: (Screen) -> Unit) {
     val today = LocalDate.now()
     val vehicle = garage.vehicles.first()
     Column(
@@ -46,6 +46,7 @@ fun HomeScreen(garage: Garage, padding: PaddingValues, open: (Screen) -> Unit) {
             deadlines.forEach { DeadlineCard(it, today) { open(Screen.EditDeadline(it)) } }
             services.forEach { NextServiceCard(it, garage.km, today) { open(Screen.EditPlan(it.plan)) } }
         }
+        ParkingCard(vm, vehicle, garage.parkings.firstOrNull())
         garage.refuels.lastOrNull()?.let {
             SectionTitle("Último repostaje")
             ItemCard(it.date.pretty(), euros(it.cents), it.summary()) { open(Screen.EditRefuel(it)) }
