@@ -27,3 +27,7 @@ release, de la que se actualiza la propia app. El repositorio debe ser público 
 
 - `KEYSTORE_BASE64`: el almacén de claves en base64. El alias debe ser `micoche`.
 - `KEYSTORE_PASSWORD`: su contraseña, la misma para la clave.
+
+## Licencia
+
+[MIT](LICENSE)
