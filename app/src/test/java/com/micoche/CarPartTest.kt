@@ -16,7 +16,7 @@ class CarPartTest {
     }
 
     @Test fun copiaAntiguaSinColorNiTipo() {
-        val old = writeBackup(Garage(listOf(Vehicle(1, "A")))).replace("\"version\": 4", "\"version\": 1")
+        val old = writeBackup(Garage(listOf(Vehicle(1, "A")))).replace(Regex("\"version\": \\d+"), "\"version\": 1")
             .replace(Regex(""""color": "WHITE",\s*"""), "").replace(Regex(""""type": "HATCHBACK",\s*"""), "")
             .replace(Regex(""",\s*"initialKm": null"""), "").replace(Regex(""""initialKm": null,\s*"""), "")
         assertEquals(false, "color" in old || "HATCHBACK" in old || "initialKm" in old)

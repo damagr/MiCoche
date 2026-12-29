@@ -50,6 +50,22 @@ class UpcomingTest {
         assertEquals(60000, garage.copy(services = listOf(oil("2026-05-01", 60000))).km)
     }
 
+    @Test fun neumaticosPorEjes() {
+        fun plan(id: Long, type: String) = ServicePlan(id, 1, type, 40000)
+        fun done(type: String, date: String, km: Int) = Service(0, 1, type, LocalDate.parse(date), km)
+        val history = listOf(done("Neumáticos", "2025-01-01", 40000), done("Neumáticos delanteros", "2026-01-01", 60000))
+        fun km(type: String) = nextService(plan(1, type), history, 61000, today).km
+        assertEquals(100000, km("Neumáticos delanteros"))
+        assertEquals(80000, km("Neumáticos traseros")) // cuentan desde que se cambiaron los cuatro
+        assertEquals(80000, km("Neumáticos")) // cambiar solo dos no vale por los cuatro
+        assertNull(km("Pastillas de freno traseras"))
+
+        val plans = listOf(plan(1, "Neumáticos delanteros"))
+        assertNull(duplicated(plan(0, "Neumáticos traseros"), plans))
+        assertNull(duplicated(plan(1, "Neumáticos delanteros"), plans))
+        assertEquals(plans[0], duplicated(plan(0, "neumáticos delanteros"), plans))
+    }
+
     @Test fun pagosFraccionados() {
         val due = LocalDate.of(2026, 7, 1)
         val payments = splitPayments(10001, 2, due)

@@ -48,7 +48,7 @@ fun readPhotos(context: Context, images: List<Uri>, lastKm: (LocalDate) -> Int?)
     val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     try {
         return images.fold(PhotoData()) { data, image ->
-            val photo = loadPhoto(context, image)
+            val photo = loadPhoto(context, image, TEXT_SIZE)
             val lines = recognizer.read(photo)
             val date = data.date ?: photo.date
             if (isPump(lines)) {
@@ -68,9 +68,10 @@ fun readPhotos(context: Context, images: List<Uri>, lastKm: (LocalDate) -> Int?)
 }
 
 /** [rotation]: grados que hay que girar [bitmap] para verlo derecho. */
-private class Photo(val bitmap: Bitmap, val rotation: Int, val date: LocalDate?)
+class Photo(val bitmap: Bitmap, val rotation: Int, val date: LocalDate?)
 
-private fun loadPhoto(context: Context, image: Uri): Photo {
+/** Los lados no pasan de [maxSize]. */
+fun loadPhoto(context: Context, image: Uri, maxSize: Int): Photo {
     fun open() = context.contentResolver.openInputStream(image) ?: throw IOException("No se puede abrir la foto")
     val exif = open().use { ExifInterface(it) }
     val rotation = when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
@@ -84,7 +85,7 @@ private fun loadPhoto(context: Context, image: Uri): Photo {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     open().use { BitmapFactory.decodeStream(it, null, options) }
     options.inSampleSize = 1
-    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > TEXT_SIZE) options.inSampleSize *= 2
+    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > maxSize) options.inSampleSize *= 2
     options.inJustDecodeBounds = false
     val bitmap = open().use { BitmapFactory.decodeStream(it, null, options) } ?: throw IOException("No es una imagen")
     return Photo(bitmap, rotation, date)

@@ -29,7 +29,8 @@ import java.time.LocalDate
 
 private val SERVICE_TYPES = listOf(
     "Aceite y filtro", "Filtro de aire", "Filtro de habitáculo", "Bujías", "Líquido de frenos", "Pastillas de freno",
-    "Neumáticos", "Suspensión", "Batería", "Correa de distribución", "Cadena", "Limpiaparabrisas", "Faros y luces", "Revisión general",
+    "Pastillas de freno delanteras", "Pastillas de freno traseras", "Neumáticos", "Neumáticos delanteros", "Neumáticos traseros",
+    "Suspensión", "Batería", "Correa de distribución", "Cadena", "Limpiaparabrisas", "Faros y luces", "Revisión general",
     "Reparación",
 )
 private const val OTHER = "Otro…"
@@ -91,7 +92,9 @@ fun ServiceList(
                     ItemCard(
                         it.type, if (it.cents > 0) euros(it.cents) else "",
                         listOf("${it.date.pretty()} · ${km(it.km)}", it.notes).filter(String::isNotEmpty).joinToString("\n"),
-                        selected = selected, actions = edit.takeIf { selected }, onClick = select,
+                        selected = selected,
+                        extra = it.photos.takeIf(List<String>::isNotEmpty)?.let { photos -> { PhotoStrip(photos, 64.dp) } },
+                        actions = edit.takeIf { selected }, onClick = select,
                     )
                 }
             }
@@ -168,6 +171,8 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
     var km by rememberSaveable { mutableStateOf((service?.km ?: garage.km)?.toString().orEmpty()) }
     var cost by rememberSaveable { mutableStateOf(service?.cents?.let { scaledText(it, 2) }.orEmpty()) }
     var notes by rememberSaveable { mutableStateOf(service?.notes.orEmpty()) }
+    var photos by rememberSaveable { mutableStateOf(service?.photos.orEmpty()) }
+    var copying by remember { mutableStateOf(false) }
     val kmValue = km.toIntOrNull()
     val cents = if (cost.isBlank()) 0 else parseScaled(cost, 2)
 
@@ -177,11 +182,11 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
         onSave = {
             if (kmValue != null && cents != null) {
                 onSave(
-                    Service(service?.id ?: 0, garage.vehicles.first().id, type.trim(), date, kmValue, cents, notes.trim()),
+                    Service(service?.id ?: 0, garage.vehicles.first().id, type.trim(), date, kmValue, cents, notes.trim(), photos),
                 )
             }
         },
-        canSave = type.isNotBlank() && kmValue != null && cents != null,
+        canSave = type.isNotBlank() && kmValue != null && cents != null && !copying,
         onDelete = service?.let { { onDelete(it) } },
     ) {
         TypePicker(type, garage.types()) { type = it }
@@ -189,12 +194,13 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
         Field("Cuentakilómetros", km, { km = it }, keyboard = KeyboardType.Number, suffix = "km")
         Field("Coste", cost, { cost = it }, keyboard = KeyboardType.Decimal, suffix = "€", isError = cents == null)
         Field("Notas", notes, { notes = it }, support = "Taller, pieza cambiada, garantía…")
+        PhotoPicker(photos, { copying = it }) { photos = it }
     }
 }
 
 @Composable
 fun PlanForm(plan: ServicePlan?, garage: Garage, onBack: () -> Unit, onSave: (ServicePlan) -> Unit, onDelete: (ServicePlan) -> Unit) {
-    var type by rememberSaveable { mutableStateOf(plan?.type ?: SERVICE_TYPES.first()) }
+    var type by rememberSaveable { mutableStateOf(plan?.type ?: SERVICE_TYPES.firstOrNull { type -> garage.plans.none { it.type == type } }.orEmpty()) }
     var km by rememberSaveable { mutableStateOf(plan?.everyKm?.toString().orEmpty()) }
     var months by rememberSaveable { mutableStateOf(plan?.everyMonths?.toString().orEmpty()) }
     val everyKm = km.toIntOrNull()?.takeIf { it > 0 }
@@ -204,12 +210,13 @@ fun PlanForm(plan: ServicePlan?, garage: Garage, onBack: () -> Unit, onSave: (Se
     val edited = ServicePlan(
         plan?.id ?: 0, garage.vehicles.first().id, type.trim(), everyKm, everyMonths, lastDate, lastKm.toIntOrNull(),
     )
+    val repeated = duplicated(edited, garage.plans)
 
     SubScreen(
         if (plan == null) "Nuevo intervalo" else "Editar intervalo",
         onBack,
         onSave = { onSave(edited) },
-        canSave = type.isNotBlank() && (everyKm != null || everyMonths != null) &&
+        canSave = type.isNotBlank() && repeated == null && (everyKm != null || everyMonths != null) &&
             (km.isBlank() || everyKm != null) && (months.isBlank() || everyMonths != null) &&
             (lastKm.isBlank() || edited.lastKm != null),
         onDelete = plan?.let { { onDelete(it) } },
@@ -217,6 +224,13 @@ fun PlanForm(plan: ServicePlan?, garage: Garage, onBack: () -> Unit, onSave: (Se
     ) {
         Text("Rellena los km, los meses o los dos: avisaré con lo que llegue antes.")
         TypePicker(type, garage.types()) { type = it }
+        if (repeated != null) {
+            Text(
+                "Ya tienes un intervalo de «${repeated.type}». Edita ese o elige otro tipo: hay delanteros y traseros por separado, " +
+                    "y con «$OTHER» puedes poner el nombre que quieras.",
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         Field("Cada", km, { km = it }, keyboard = KeyboardType.Number, suffix = "km")
         Field("O cada", months, { months = it }, keyboard = KeyboardType.Number, suffix = "meses")
         SectionTitle("Última vez")

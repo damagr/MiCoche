@@ -22,12 +22,12 @@ fun DataScreen(vm: CarViewModel, hasData: Boolean, onBack: () -> Unit) {
     // Los exploradores de archivos no se ponen de acuerdo en el tipo de un CSV: se admite cualquiera.
     val fuelio = rememberLauncherForActivityResult(OpenDocument()) { it?.let(vm::openFuelio) }
     val restore = rememberLauncherForActivityResult(OpenDocument()) { it?.let(vm::openBackup) }
-    val export = rememberLauncherForActivityResult(CreateDocument("application/json")) { it?.let(vm::exportBackup) }
+    val export = rememberLauncherForActivityResult(CreateDocument("application/zip")) { it?.let(vm::exportBackup) }
 
     SubScreen("Datos", onBack) {
         SectionTitle("Copia de seguridad")
-        Text("Guarda todos tus vehículos en un archivo que puedes llevar a otro móvil.")
-        Button({ export.launch("micoche-${LocalDate.now()}.json") }, Modifier.fillMaxWidth(), enabled = hasData) {
+        Text("Guarda todos tus vehículos, con las imágenes del historial, en un archivo que puedes llevar a otro móvil.")
+        Button({ export.launch("micoche-${LocalDate.now()}.zip") }, Modifier.fillMaxWidth(), enabled = hasData) {
             Text("Exportar copia")
         }
         OutlinedButton({ restore.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Restaurar copia") }

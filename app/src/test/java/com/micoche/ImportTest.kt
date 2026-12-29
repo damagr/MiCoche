@@ -6,9 +6,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.util.UUID
 
 // Datos inventados con el formato real de Fuelio.
 private const val FUELIO = """"## Vehicle"
@@ -63,8 +67,37 @@ class ImportTest {
     @Test fun rechazaCopiasDañadas() {
         val text = writeBackup(garage)
         listOf(
-            "", "{}", text.dropLast(20), text.replace("\"version\": 4", "\"version\": 99"),
+            "", "{}", text.dropLast(20), text.replace("\"version\": 5", "\"version\": 99"),
             text.replace("2026-01-02", "2026-13-02"), text.replace("\"vehicleId\": 3", "\"vehicleId\": 4"),
         ).forEach { assertThrows(it.take(40), ImportException::class.java) { readBackup(it) } }
+    }
+
+    @Test fun copiaConImagenes() {
+        val from = Files.createTempDirectory("fotos").toFile()
+        val to = Files.createTempDirectory("fotos").toFile()
+        val photo = "${UUID.randomUUID()}.jpg"
+        val lost = "${UUID.randomUUID()}.jpg"
+        File(from, photo).writeText("imagen")
+        fun with(vararg names: String) = Garage(
+            listOf(Vehicle(1, "A")), services = listOf(Service(1, 1, "Aceite", LocalDate.of(2026, 1, 2), 10, photos = names.toList())),
+        )
+        val zip = ByteArrayOutputStream().also { writeArchive(it, with(photo, lost), from) }.toByteArray()
+
+        assertEquals(with(photo), readArchive(zip.inputStream(), to))
+        assertEquals("imagen", File(to, photo).readText())
+        assertEquals(garage, readArchive(writeBackup(garage).byteInputStream(), to)) // copia antigua
+        assertThrows(ImportException::class.java) { readArchive(zip.copyOf(zip.size / 3).inputStream(), to) }
+        assertThrows(ImportException::class.java) { readBackup(writeBackup(with("../micoche.db"))) }
+
+        // Se borran las que no usa nadie, salvo las recientes.
+        val now = System.currentTimeMillis()
+        deleteUnusedPhotos(to, with(), now)
+        assertEquals(1, to.listFiles()!!.size)
+        deleteUnusedPhotos(to, with(photo), now + 100_000_000)
+        assertEquals(1, to.listFiles()!!.size)
+        deleteUnusedPhotos(to, with(), now + 100_000_000)
+        assertEquals(0, to.listFiles()!!.size)
+        from.deleteRecursively()
+        to.deleteRecursively()
     }
 }

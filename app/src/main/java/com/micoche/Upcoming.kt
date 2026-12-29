@@ -32,9 +32,19 @@ data class NextService(val plan: ServicePlan, val km: Int?, val date: LocalDate?
     val isKnown get() = km != null || date != null
 }
 
+private val AXLE = Regex(" (?:delanter|traser)[oa]s$", RegexOption.IGNORE_CASE)
+
+/** Si hacer [done] cuenta para el intervalo [planned]: cambiar los cuatro neumáticos vale también para los delanteros. */
+private fun covers(done: String, planned: String) =
+    done.equals(planned, ignoreCase = true) || done.equals(planned.replace(AXLE, ""), ignoreCase = true)
+
+/** Solo hay un intervalo por tipo: el que ya existe con el de [plan], si es otro. */
+fun duplicated(plan: ServicePlan, plans: List<ServicePlan>) =
+    plans.find { it.id != plan.id && it.type.equals(plan.type, ignoreCase = true) }
+
 /** El último del historial, salvo que en el intervalo se haya indicado uno posterior. */
 fun ServicePlan.lastInHistory(services: List<Service>): Service? =
-    services.filter { it.type == type }.maxWithOrNull(compareBy({ it.date }, { it.km }))?.takeIf {
+    services.filter { covers(it.type, type) }.maxWithOrNull(compareBy({ it.date }, { it.km }))?.takeIf {
         when {
             lastDate != null -> it.date >= lastDate
             lastKm != null -> it.km >= lastKm

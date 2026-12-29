@@ -130,6 +130,8 @@ data class Service(
     val km: Int,
     val cents: Int = 0,
     val notes: String = "",
+    /** Nombres de archivo en [photoFolder]. */
+    @ColumnInfo(defaultValue = "[]") val photos: List<String> = emptyList(),
 )
 
 /**
@@ -208,6 +210,8 @@ data class Garage(
 }
 
 class Converters {
+    @TypeConverter fun names(value: List<String>) = Json.encodeToString(value)
+    @TypeConverter fun names(value: String): List<String> = Json.decodeFromString(value)
     @TypeConverter fun payments(value: List<Payment>) = Json.encodeToString(value)
     @TypeConverter fun payments(value: String): List<Payment> = Json.decodeFromString(value)
     @TypeConverter fun date(value: LocalDate?) = value?.toString()
@@ -307,9 +311,15 @@ private val ADD_START_AND_PAYMENTS = object : Migration(3, 4) {
     }
 }
 
+private val ADD_PHOTOS = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Service ADD COLUMN photos TEXT NOT NULL DEFAULT '[]'")
+    }
+}
+
 @Database(
     entities = [Vehicle::class, Refuel::class, Service::class, ServicePlan::class, Deadline::class, Parking::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -322,7 +332,7 @@ abstract class CarDatabase : RoomDatabase() {
         /** Una sola instancia: la comparten la pantalla y los avisos en segundo plano. */
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, CarDatabase::class.java, "micoche.db")
-                .addMigrations(ADD_COLOR, ADD_TYPE, ADD_START_AND_PAYMENTS).build().also { instance = it }
+                .addMigrations(ADD_COLOR, ADD_TYPE, ADD_START_AND_PAYMENTS, ADD_PHOTOS).build().also { instance = it }
         }
     }
 }

@@ -10,7 +10,8 @@ guardan solo en el móvil.
 - **Estadísticas** de consumo, precio y gasto.
 - **Dónde he aparcado**, con vuelta al coche en la app de mapas.
 - **Gasolineras baratas** con los precios del Ministerio.
-- **Copia de seguridad** en un archivo.
+- **Imágenes** en el historial de mantenimiento: facturas, piezas…
+- **Copia de seguridad** en un archivo, con las imágenes.
 
 ## Compilar
 

@@ -227,6 +227,7 @@ fun ItemCard(
     modifier: Modifier = Modifier,
     urgent: Boolean = false,
     selected: Boolean = false,
+    extra: (@Composable () -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -252,6 +253,7 @@ fun ItemCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            extra?.invoke()
             actions?.invoke()
         }
     }

@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,6 +102,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
+        viewModelScope.launch(Dispatchers.IO) { deleteUnusedPhotos(photoFolder(app), dao.garage().first()) }
         viewModelScope.launch {
             val update = withContext(Dispatchers.IO) {
                 try {
@@ -164,13 +166,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
 
     fun delete(service: Service) = change { dao.delete(service) }
 
-    fun save(plan: ServicePlan) = change {
-        // Solo hay un intervalo por tipo: el nuevo sustituye al anterior.
-        garage.value?.plans?.find { it.vehicleId == plan.vehicleId && it.type == plan.type && it.id != plan.id }
-            ?.let { dao.delete(it) }
-        dao.save(plan)
-    }
-
+    fun save(plan: ServicePlan) = change { dao.save(plan) }
     fun delete(plan: ServicePlan) = change { dao.delete(plan) }
     fun save(deadline: Deadline) = change { dao.save(deadline) }
     fun delete(deadline: Deadline) = change { dao.delete(deadline) }
@@ -291,7 +287,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openBackup(uri: Uri) = file({ readBackup(read(uri)) }) { pendingRestore = it }
+    fun openBackup(uri: Uri) = file({ open(uri).use { readArchive(it, photoFolder(getApplication())) } }) { pendingRestore = it }
 
     fun restore(garage: Garage) {
         pendingRestore = null
@@ -310,14 +306,13 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         file({
             // "wt" vacía el archivo antes: si se sobrescribe uno más largo no quedan restos.
             val output = getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
-            output.use { it.write(writeBackup(garage).toByteArray()) }
+            output.use { writeArchive(it, garage, photoFolder(getApplication())) }
         }) { message = "Copia guardada." }
     }
 
-    private fun read(uri: Uri): String {
-        val input = getApplication<Application>().contentResolver.openInputStream(uri) ?: throw IOException()
-        return input.bufferedReader().use { it.readText() }
-    }
+    private fun open(uri: Uri) = getApplication<Application>().contentResolver.openInputStream(uri) ?: throw IOException()
+
+    private fun read(uri: Uri) = open(uri).bufferedReader().use { it.readText() }
 
     private fun <T> file(work: () -> T, done: (T) -> Unit) {
         viewModelScope.launch {
