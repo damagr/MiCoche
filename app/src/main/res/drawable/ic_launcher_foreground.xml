@@ -3,23 +3,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Coche de frente con los faros en forma de «>_», el cursor de una terminal -->
-    <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:scaleX="1.1"
-        android:scaleY="1.1">
-        <path
-            android:pathData="M36,51 L41,37 Q42,34 45,34 H63 Q66,34 67,37 L72,51 Q77,53 77,58 V69 H31 V58 Q31,53 36,51 Z M36,51 H72 M38,69 V74 M70,69 V74"
-            android:strokeColor="#E08262"
-            android:strokeWidth="5"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-        <path
-            android:pathData="M40,56.5 L44.5,60 L40,63.5 M60,63.5 H68"
-            android:strokeColor="#F3EEE6"
-            android:strokeWidth="4"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-    </group>
+    <!-- Coche de frente -->
+    <path
+        android:pathData="M33,68H43V76Q43,78 41,78H35Q33,78 33,76ZM65,68H75V76Q75,78 73,78H67Q65,78 65,76Z"
+        android:fillColor="#47413A" />
+    <path
+        android:pathData="M27,48.5H33V53.5H29Q26.5,53.5 26.5,51ZM81,48.5H75V53.5H79Q81.5,53.5 81.5,51Z"
+        android:fillColor="#E08262" />
+    <path
+        android:pathData="M42,31H66Q69.5,31 70.5,34L74.5,49Q79,51 79,56V69Q79,72 76,72H32Q29,72 29,69V56Q29,51 33.5,49L37.5,34Q38.5,31 42,31Z"
+        android:fillColor="#E08262" />
+    <path
+        android:pathData="M43.5,35.5H64.5Q66,35.5 66.5,37L69.5,48.5H38.5L41.5,37Q42,35.5 43.5,35.5ZM48.5,57H59.5a2,2 0,0 1,0 4H48.5a2,2 0,0 1,0 -4Z"
+        android:fillColor="#171513" />
+    <path
+        android:pathData="M33,59a5,5 0,1 1,10 0a5,5 0,1 1,-10 0ZM65,59a5,5 0,1 1,10 0a5,5 0,1 1,-10 0Z"
+        android:fillColor="#F3EEE6" />
 </vector>
