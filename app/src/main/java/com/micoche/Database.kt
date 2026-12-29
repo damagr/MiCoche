@@ -198,6 +198,12 @@ abstract class CarDao {
     @Delete abstract suspend fun delete(deadline: Deadline)
     @Delete abstract suspend fun delete(parking: Parking)
 
+    @Transaction
+    open suspend fun renew(done: Service, next: Deadline) {
+        save(done)
+        save(next)
+    }
+
     @Query("SELECT id FROM Vehicle WHERE guid = :guid") protected abstract suspend fun findVehicle(guid: String): Long?
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun addNew(refuels: List<Refuel>): List<Long>

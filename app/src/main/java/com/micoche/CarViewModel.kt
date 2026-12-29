@@ -17,14 +17,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.time.LocalDate
 
-enum class Tab { HOME, REFUELS, STATS }
+enum class Tab { HOME, REFUELS, SERVICES, STATS }
 
 sealed interface Screen {
     data object Tabs : Screen
     /** null para uno nuevo. */
     data class EditVehicle(val vehicle: Vehicle?) : Screen
     data class EditRefuel(val refuel: Refuel?) : Screen
+    data class EditService(val service: Service?) : Screen
+    data class EditPlan(val plan: ServicePlan?) : Screen
+    data class EditDeadline(val deadline: Deadline?) : Screen
     data object Data : Screen
     data class ImportFuelio(val export: FuelioExport) : Screen
 }
@@ -68,6 +72,37 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(vehicle: Vehicle) = change { dao.delete(vehicle) }
     fun save(refuel: Refuel) = change { dao.save(refuel) }
     fun delete(refuel: Refuel) = change { dao.delete(refuel) }
+
+    fun save(service: Service) = change { dao.save(service) }
+    fun delete(service: Service) = change { dao.delete(service) }
+
+    fun save(plan: ServicePlan) = change {
+        // Solo hay un intervalo por tipo: el nuevo sustituye al anterior.
+        garage.value?.plans?.find { it.vehicleId == plan.vehicleId && it.type == plan.type && it.id != plan.id }
+            ?.let { dao.delete(it) }
+        dao.save(plan)
+    }
+
+    fun delete(plan: ServicePlan) = change { dao.delete(plan) }
+    fun save(deadline: Deadline) = change { dao.save(deadline) }
+    fun delete(deadline: Deadline) = change { dao.delete(deadline) }
+
+    /** Apunta el vencimiento como hecho y deja abierto el siguiente para revisar la fecha. */
+    fun renew(deadline: Deadline, garage: Garage) {
+        val today = LocalDate.now()
+        val next = deadline.copy(date = renewedDate(deadline, garage.vehicles.first().year, today))
+        viewModelScope.launch {
+            dao.renew(
+                Service(
+                    vehicleId = deadline.vehicleId, type = deadline.title, date = today, km = garage.km ?: 0,
+                    cents = deadline.cents ?: 0,
+                ),
+                next,
+            )
+            screen = Screen.EditDeadline(next)
+            message = "Hecho. El siguiente queda para el ${next.date.pretty()}: cámbialo si no es correcto."
+        }
+    }
 
     fun openFuelio(uri: Uri) = file({ parseFuelio(read(uri)) }) { screen = Screen.ImportFuelio(it) }
 

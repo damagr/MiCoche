@@ -14,9 +14,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 
 @Composable
 fun HomeScreen(garage: Garage, padding: PaddingValues, open: (Screen) -> Unit) {
+    val today = LocalDate.now()
     val vehicle = garage.vehicles.first()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
@@ -36,6 +38,13 @@ fun HomeScreen(garage: Garage, padding: PaddingValues, open: (Screen) -> Unit) {
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
+        }
+        val deadlines = garage.deadlines.filter { it.urgency(today) != Urgency.OK }
+        val services = nextServices(garage, today).filter { it.urgency != Urgency.OK }
+        if (deadlines.isNotEmpty() || services.isNotEmpty()) {
+            SectionTitle("Pendiente")
+            deadlines.forEach { DeadlineCard(it, today) { open(Screen.EditDeadline(it)) } }
+            services.forEach { NextServiceCard(it, garage.km, today) { open(Screen.EditPlan(it.plan)) } }
         }
         garage.refuels.lastOrNull()?.let {
             SectionTitle("Último repostaje")

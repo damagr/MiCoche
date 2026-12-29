@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -199,12 +200,16 @@ fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 
 /** Tarjeta con título, texto a la derecha y detalle debajo. */
 @Composable
-fun ItemCard(title: String, end: String, detail: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun ItemCard(title: String, end: String, detail: String, modifier: Modifier = Modifier, urgent: Boolean = false, onClick: () -> Unit) {
     Card(onClick, modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(end, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    end,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (urgent) MaterialTheme.colorScheme.error else Color.Unspecified,
+                )
             }
             if (detail.isNotEmpty()) {
                 Text(

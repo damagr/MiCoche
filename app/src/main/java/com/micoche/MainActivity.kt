@@ -1,10 +1,13 @@
 package com.micoche
 
+import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,11 +33,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -42,6 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        scheduleReminders(this)
         setContent {
             AppTheme {
                 Surface(Modifier.fillMaxSize()) { App(viewModel()) }
@@ -55,12 +61,31 @@ private fun App(vm: CarViewModel) {
     val all = vm.garage.collectAsState().value ?: return
     val vehicle = vm.current(all)
     val garage = remember(all, vehicle) { vehicle?.let(all::only) }
+    val context = LocalContext.current
+    val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (!granted) vm.message = "Sin el permiso de notificaciones solo verás los avisos al abrir la app."
+    }
+    fun askToNotify() {
+        if (!canNotify(context)) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
     val back = { vm.screen = Screen.Tabs }
 
     when (val screen = vm.screen) {
         is Screen.EditVehicle -> VehicleForm(screen.vehicle, back, vm::save, vm::delete)
         is Screen.EditRefuel ->
             if (garage != null) RefuelForm(screen.refuel, garage.vehicles.first(), garage.refuels, back, vm::save, vm::delete)
+        is Screen.EditService ->
+            if (garage != null) ServiceForm(screen.service, garage, back, vm::save, vm::delete)
+        is Screen.EditPlan ->
+            if (garage != null) PlanForm(screen.plan, garage, back, { vm.save(it); askToNotify() }, vm::delete)
+        is Screen.EditDeadline -> if (garage != null) {
+            // Al renovar se abre el mismo formulario con otra fecha: hay que empezarlo de nuevo.
+            key(screen) {
+                DeadlineForm(
+                    screen.deadline, garage, back, { vm.save(it); askToNotify() }, vm::delete, { vm.renew(it, garage) },
+                )
+            }
+        }
         Screen.Data -> DataScreen(vm, garage != null, back)
         is Screen.ImportFuelio -> FuelioPreview(screen.export, back) { vm.importFuelio(screen.export, it) }
         Screen.Tabs -> if (garage == null) Welcome(vm) else Tabs(vm, all, garage)
@@ -101,6 +126,7 @@ private val Tab.label
     get() = when (this) {
         Tab.HOME -> "Inicio"
         Tab.REFUELS -> "Repostajes"
+        Tab.SERVICES -> "Taller"
         Tab.STATS -> "Estadísticas"
     }
 
@@ -108,6 +134,7 @@ private val Tab.icon
     @DrawableRes get() = when (this) {
         Tab.HOME -> R.drawable.ic_home
         Tab.REFUELS -> R.drawable.ic_fuel
+        Tab.SERVICES -> R.drawable.ic_service
         Tab.STATS -> R.drawable.ic_stats
     }
 
@@ -146,6 +173,7 @@ private fun Tabs(vm: CarViewModel, all: Garage, garage: Garage) {
         when (vm.tab) {
             Tab.HOME -> HomeScreen(garage, padding) { vm.screen = it }
             Tab.REFUELS -> RefuelList(garage, padding) { vm.screen = Screen.EditRefuel(it) }
+            Tab.SERVICES -> ServiceList(garage, padding) { vm.screen = it }
             Tab.STATS -> StatsScreen(garage, padding)
         }
     }
