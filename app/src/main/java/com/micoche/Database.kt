@@ -1,3 +1,5 @@
+@file:UseSerializers(DateSerializer::class, TimeSerializer::class, DateTimeSerializer::class)
+
 package com.micoche
 
 import android.content.Context
@@ -8,14 +10,19 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -37,6 +44,7 @@ enum class DeadlineType(val label: String) {
 
 /** [guid] identifica el vehículo en Fuelio, para que volver a importar no lo duplique. */
 @Entity(indices = [Index("guid", unique = true)])
+@Serializable
 data class Vehicle(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String = "",
@@ -54,6 +62,7 @@ data class Vehicle(
     foreignKeys = [ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("vehicleId"), Index("guid", unique = true)],
 )
+@Serializable
 data class Refuel(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val vehicleId: Long,
@@ -76,6 +85,7 @@ data class Refuel(
     foreignKeys = [ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("vehicleId")],
 )
+@Serializable
 data class Service(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val vehicleId: Long,
@@ -91,6 +101,7 @@ data class Service(
     foreignKeys = [ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("vehicleId", "type", unique = true)],
 )
+@Serializable
 data class ServicePlan(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val vehicleId: Long,
@@ -103,6 +114,7 @@ data class ServicePlan(
     foreignKeys = [ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("vehicleId")],
 )
+@Serializable
 data class Deadline(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val vehicleId: Long,
@@ -115,6 +127,7 @@ data class Deadline(
 
 /** Solo se guarda el último sitio de cada vehículo. */
 @Entity(foreignKeys = [ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE)])
+@Serializable
 data class Parking(
     @PrimaryKey val vehicleId: Long,
     val latitude: Double,
@@ -124,6 +137,7 @@ data class Parking(
 )
 
 /** Todo lo guardado. Son unos cientos de filas, así que se maneja entero. */
+@Serializable
 data class Garage(
     val vehicles: List<Vehicle> = emptyList(),
     val refuels: List<Refuel> = emptyList(),
@@ -183,6 +197,37 @@ abstract class CarDao {
     @Delete abstract suspend fun delete(plan: ServicePlan)
     @Delete abstract suspend fun delete(deadline: Deadline)
     @Delete abstract suspend fun delete(parking: Parking)
+
+    @Query("SELECT id FROM Vehicle WHERE guid = :guid") protected abstract suspend fun findVehicle(guid: String): Long?
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun addNew(refuels: List<Refuel>): List<Long>
+
+    /** Añade lo que falte, sin tocar lo ya importado. Devuelve el vehículo y cuántos repostajes eran nuevos. */
+    @Transaction
+    open suspend fun addExport(vehicle: Vehicle, refuels: List<Refuel>): Pair<Long, Int> {
+        val id = vehicle.guid?.let { findVehicle(it) } ?: save(vehicle)
+        return id to addNew(refuels.map { it.copy(vehicleId = id) }).count { it != -1L }
+    }
+
+    @Query("DELETE FROM Vehicle") protected abstract suspend fun clear()
+    @Insert protected abstract suspend fun addVehicles(list: List<Vehicle>)
+    @Insert protected abstract suspend fun addRefuels(list: List<Refuel>)
+    @Insert protected abstract suspend fun addServices(list: List<Service>)
+    @Insert protected abstract suspend fun addPlans(list: List<ServicePlan>)
+    @Insert protected abstract suspend fun addDeadlines(list: List<Deadline>)
+    @Insert protected abstract suspend fun addParkings(list: List<Parking>)
+
+    /** Sustituye todo. Si algo falla, no cambia nada. */
+    @Transaction
+    open suspend fun restore(garage: Garage) {
+        clear() // borra en cascada lo demás
+        addVehicles(garage.vehicles)
+        addRefuels(garage.refuels)
+        addServices(garage.services)
+        addPlans(garage.plans)
+        addDeadlines(garage.deadlines)
+        addParkings(garage.parkings)
+    }
 }
 
 @Database(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -60,7 +61,25 @@ private fun App(vm: CarViewModel) {
         is Screen.EditVehicle -> VehicleForm(screen.vehicle, back, vm::save, vm::delete)
         is Screen.EditRefuel ->
             if (garage != null) RefuelForm(screen.refuel, garage.vehicles.first(), garage.refuels, back, vm::save, vm::delete)
+        Screen.Data -> DataScreen(vm, garage != null, back)
+        is Screen.ImportFuelio -> FuelioPreview(screen.export, back) { vm.importFuelio(screen.export, it) }
         Screen.Tabs -> if (garage == null) Welcome(vm) else Tabs(vm, all, garage)
+    }
+
+    vm.message?.let {
+        AlertDialog(
+            onDismissRequest = { vm.message = null },
+            text = { Text(it) },
+            confirmButton = { TextButton({ vm.message = null }) { Text("Aceptar") } },
+        )
+    }
+    vm.pendingRestore?.let {
+        Confirm(
+            "¿Restaurar la copia?",
+            "Tiene ${it.vehicles.size} vehículos y ${it.refuels.size} repostajes. Sustituirá todo lo que hay ahora en la app.",
+            "Restaurar",
+            { vm.pendingRestore = null },
+        ) { vm.restore(it) }
     }
 }
 
@@ -74,6 +93,7 @@ private fun Welcome(vm: CarViewModel) {
         Text("MiCoche", style = MaterialTheme.typography.displaySmall)
         Text("Añade tu vehículo para empezar.", style = MaterialTheme.typography.bodyLarge)
         Button({ vm.screen = Screen.EditVehicle(null) }) { Text("Añadir vehículo") }
+        TextButton({ vm.screen = Screen.Data }) { Text("Importar de Fuelio o restaurar una copia") }
     }
 }
 
@@ -94,7 +114,12 @@ private val Tab.icon
 private fun Tabs(vm: CarViewModel, all: Garage, garage: Garage) {
     BackHandler(vm.tab != Tab.HOME) { vm.tab = Tab.HOME }
     Scaffold(
-        topBar = { TopAppBar(title = { VehicleMenu(vm, all, garage.vehicles.first()) }) },
+        topBar = { 
+            TopAppBar(
+                title = { VehicleMenu(vm, all, garage.vehicles.first()) },
+                actions = { TextButton({ vm.screen = Screen.Data }) { Text("Datos") } },
+            )
+        },
         bottomBar = {
             NavigationBar {
                 Tab.entries.forEach {
