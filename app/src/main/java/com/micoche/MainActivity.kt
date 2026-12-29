@@ -76,7 +76,7 @@ private fun App(vm: CarViewModel) {
     vm.pendingRestore?.let {
         Confirm(
             "¿Restaurar la copia?",
-            "Tiene ${it.vehicles.size} vehículos y ${it.refuels.size} repostajes. Sustituirá todo lo que hay ahora en la app.",
+            "Vehículos: ${it.vehicles.size}. Repostajes: ${it.refuels.size}. Sustituirá todo lo que hay ahora en la app.",
             "Restaurar",
             { vm.pendingRestore = null },
         ) { vm.restore(it) }
@@ -101,12 +101,14 @@ private val Tab.label
     get() = when (this) {
         Tab.HOME -> "Inicio"
         Tab.REFUELS -> "Repostajes"
+        Tab.STATS -> "Estadísticas"
     }
 
 private val Tab.icon
     @DrawableRes get() = when (this) {
         Tab.HOME -> R.drawable.ic_home
         Tab.REFUELS -> R.drawable.ic_fuel
+        Tab.STATS -> R.drawable.ic_stats
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,8 +134,10 @@ private fun Tabs(vm: CarViewModel, all: Garage, garage: Garage) {
             }
         },
         floatingActionButton = {
-            FloatingActionButton({ vm.screen = Screen.EditRefuel(null) }) {
-                AppIcon(R.drawable.ic_add, "Nuevo repostaje")
+            if (vm.tab == Tab.HOME || vm.tab == Tab.REFUELS) {
+                FloatingActionButton({ vm.screen = Screen.EditRefuel(null) }) {
+                    AppIcon(R.drawable.ic_add, "Nuevo repostaje")
+                }
             }
         },
     ) { insets ->
@@ -142,6 +146,7 @@ private fun Tabs(vm: CarViewModel, all: Garage, garage: Garage) {
         when (vm.tab) {
             Tab.HOME -> HomeScreen(garage, padding) { vm.screen = it }
             Tab.REFUELS -> RefuelList(garage, padding) { vm.screen = Screen.EditRefuel(it) }
+            Tab.STATS -> StatsScreen(garage, padding)
         }
     }
 }

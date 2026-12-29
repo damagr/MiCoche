@@ -20,10 +20,14 @@ import java.time.temporal.ChronoUnit
 @Composable
 fun RefuelList(garage: Garage, padding: PaddingValues, onOpen: (Refuel) -> Unit) {
     val refuels = remember(garage) { garage.refuels.asReversed() }
+    val consumption = remember(garage) { consumptions(garage.refuels).associateBy { it.refuelId } }
     LazyColumn(contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (refuels.isEmpty()) item { Empty("Aún no hay repostajes. Añade el primero con el botón +.") }
         items(refuels, key = { it.id }) { refuel ->
-            ItemCard(refuel.date.pretty(), euros(refuel.cents), refuel.summary()) { onOpen(refuel) }
+            ItemCard(
+                refuel.date.pretty(), euros(refuel.cents),
+                listOfNotNull(refuel.summary(), consumption[refuel.id]?.let { consumptionText(it.per100) }).joinToString("\n"),
+            ) { onOpen(refuel) }
         }
     }
 }

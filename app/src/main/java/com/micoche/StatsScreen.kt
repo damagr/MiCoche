@@ -1,0 +1,132 @@
+package com.micoche
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+private val MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", SPAIN)
+private val MONTH_LETTER = DateTimeFormatter.ofPattern("MMMMM", SPAIN)
+private val MONTH_SHORT = DateTimeFormatter.ofPattern("MMM", SPAIN)
+
+fun consumptionText(per100: Double) = number(per100, 2) + " l/100 km"
+
+@Composable
+fun StatsScreen(garage: Garage, padding: PaddingValues) {
+    var lastYear by rememberSaveable { mutableStateOf(true) }
+    val today = remember { LocalDate.now() }
+    val from = if (lastYear) today.minusYears(1) else LocalDate.MIN
+    val refuels = remember(garage, from) { garage.refuels.filter { it.date > from } }
+    // Se calcula con todo y luego se filtra: el primero del periodo necesita el depósito lleno anterior.
+    val consumption = remember(garage, from) { consumptions(garage.refuels).filter { it.date > from } }
+    val years = remember(garage) { yearSummaries(garage) }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(lastYear, { lastYear = true }, { Text("Último año") })
+            FilterChip(!lastYear, { lastYear = false }, { Text("Todo") })
+        }
+        if (years.isEmpty()) {
+            Empty("Cuando apuntes repostajes o mantenimientos verás aquí tus gastos y consumos.")
+            return@Column
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Tile("Consumo medio", consumption.average()?.let { number(it, 2) }, "l/100 km", Modifier.weight(1f))
+            Tile("Combustible por km", fuelCostPerKm(refuels)?.let { number(it, 1) }, "céntimos", Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Tile("Precio medio", averagePrice(refuels)?.let { number(it / 1000.0, 3) }, "€/L", Modifier.weight(1f))
+            Tile("Distancia al mes", kmPerMonth(refuels)?.let { number(it.toDouble(), 0) }, "km", Modifier.weight(1f))
+        }
+
+        fun axis(date: LocalDate) = if (lastYear) date.format(MONTH_SHORT) else date.year.toString()
+        if (consumption.size > 1) {
+            ChartCard(
+                "Consumo",
+                consumption.map { ChartPoint(it.date.toEpochDay().toDouble(), it.per100, it.date.pretty(), axis(it.date)) },
+                bars = false, format = ::consumptionText, axis = { number(it, 1) },
+            )
+        }
+        if (refuels.size > 1) {
+            ChartCard(
+                "Precio del litro",
+                refuels.map { ChartPoint(it.date.toEpochDay().toDouble(), it.milliPrice / 1000.0, it.date.pretty(), axis(it.date)) },
+                bars = false, format = { number(it, 3) + " €/L" }, axis = { number(it, 2) },
+            )
+        }
+        val spend = if (lastYear) {
+            spendByMonth(expenses(garage), today).mapIndexed { i, (month, cents) ->
+                ChartPoint(i.toDouble(), cents / 100.0, month.format(MONTH), month.format(MONTH_LETTER).uppercase())
+            }
+        } else {
+            years.mapIndexed { i, it -> ChartPoint(i.toDouble(), it.cents / 100.0, it.year.toString(), it.year.toString()) }
+        }
+        if (spend.any { it.value > 0 }) {
+            ChartCard(
+                if (lastYear) "Gasto por mes" else "Gasto por año", spend,
+                bars = true, format = { number(it, 2) + " €" }, axis = { number(it, 0) },
+            )
+        }
+
+        SectionTitle("Resumen por años")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                YearRow("Año", "km", "Litros", "Gasto")
+                HorizontalDivider()
+                years.asReversed().forEach {
+                    YearRow(it.year.toString(), number(it.km.toDouble(), 0), number(it.ml / 1000.0, 0), euros(it.cents))
+                }
+            }
+        }
+        Text(
+            "Los km de cada año se estiman a partir de los apuntes más cercanos al 1 de enero.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun YearRow(year: String, km: String, liters: String, spend: String) {
+    Row {
+        Text(year, Modifier.weight(1f))
+        Text(km, Modifier.weight(1.2f), textAlign = TextAlign.End)
+        Text(liters, Modifier.weight(1.2f), textAlign = TextAlign.End)
+        Text(spend, Modifier.weight(1.8f), textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+fun Tile(label: String, value: String?, unit: String, modifier: Modifier) {
+    Card(modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value ?: "–", style = MaterialTheme.typography.headlineMedium)
+            Text(unit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

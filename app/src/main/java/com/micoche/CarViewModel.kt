@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-enum class Tab { HOME, REFUELS }
+enum class Tab { HOME, REFUELS, STATS }
 
 sealed interface Screen {
     data object Tabs : Screen
