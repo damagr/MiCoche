@@ -134,6 +134,8 @@ data class Service(
     val notes: String = "",
     /** Nombres de archivo en [photoFolder]. */
     @ColumnInfo(defaultValue = "[]") val photos: List<String> = emptyList(),
+    /** El principal de su factura, si se apuntó junto con otros. */
+    val parentId: Long? = null,
 )
 
 /**
@@ -185,6 +187,18 @@ data class Parking(
     val at: LocalDateTime,
     val note: String = "",
 )
+
+private val SAME_INVOICE = Regex("En la misma factura que «(.+)»")
+
+/** Hasta la versión 1.7.3, lo de una misma factura solo se sabía por la nota. */
+fun linkInvoices(services: List<Service>) = services.map { service ->
+    val type = SAME_INVOICE.matchEntire(service.notes)?.groupValues?.get(1)
+    val main = if (type == null || service.parentId != null) null else services.find {
+        it.id != service.id && it.vehicleId == service.vehicleId && it.type == type && it.date == service.date && it.km == service.km &&
+            !SAME_INVOICE.matches(it.notes)
+    }
+    if (main == null) service else service.copy(parentId = main.id, notes = "")
+}
 
 /** Todo lo guardado. Son unos cientos de filas, así que se maneja entero. */
 @Serializable
@@ -243,13 +257,21 @@ abstract class CarDao {
     @Upsert abstract suspend fun save(vehicle: Vehicle): Long
     @Upsert abstract suspend fun save(refuel: Refuel)
     @Upsert abstract suspend fun save(services: List<Service>): List<Long>
+    /** Guarda [main] y, anidado en él, lo demás de su factura. Devuelve su id. */
+    @Transaction
+    open suspend fun save(main: Service, nested: List<Service>): Long {
+        val id = save(listOf(main)).first().takeIf { main.id == 0L } ?: main.id
+        save(nested.map { it.copy(parentId = id) })
+        return id
+    }
+
     @Upsert abstract suspend fun save(plan: ServicePlan)
     @Upsert abstract suspend fun save(deadline: Deadline)
     @Upsert abstract suspend fun save(parking: Parking)
 
     @Delete abstract suspend fun delete(vehicle: Vehicle)
     @Delete abstract suspend fun delete(refuel: Refuel)
-    @Delete abstract suspend fun delete(service: Service)
+    @Delete abstract suspend fun delete(services: List<Service>)
     @Delete abstract suspend fun delete(plan: ServicePlan)
     @Delete abstract suspend fun delete(deadline: Deadline)
     @Delete abstract suspend fun delete(parking: Parking)
@@ -325,9 +347,15 @@ private val ADD_PHOTOS = object : Migration(4, 5) {
     }
 }
 
+private val ADD_PARENT = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Service ADD COLUMN parentId INTEGER")
+    }
+}
+
 @Database(
     entities = [Vehicle::class, Refuel::class, Service::class, ServicePlan::class, Deadline::class, Parking::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -340,7 +368,7 @@ abstract class CarDatabase : RoomDatabase() {
         /** Una sola instancia: la comparten la pantalla y los avisos en segundo plano. */
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, CarDatabase::class.java, "micoche.db")
-                .addMigrations(ADD_COLOR, ADD_TYPE, ADD_START_AND_PAYMENTS, ADD_PHOTOS, ADD_LOOK).build().also { instance = it }
+                .addMigrations(ADD_COLOR, ADD_TYPE, ADD_START_AND_PAYMENTS, ADD_PHOTOS, ADD_LOOK, ADD_PARENT).build().also { instance = it }
         }
     }
 }

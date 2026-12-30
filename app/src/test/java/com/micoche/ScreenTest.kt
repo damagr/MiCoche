@@ -18,4 +18,12 @@ class ScreenTest {
             Screen.EditPlan(null), Screen.EditDeadline(null),
         )) assertEquals(screen, Json.decodeFromString<Screen>(Json.encodeToString<Screen>(screen)))
     }
+
+    @Test fun lasFacturasAntiguasSeAnidan() {
+        val day = LocalDate.of(2026, 10, 1)
+        val oil = Service(1, 1, "Aceite y filtro", day, 1000, 500, "Taller")
+        val tyres = Service(2, 1, "Neumáticos", day, 1000, notes = "En la misma factura que «Aceite y filtro»")
+        val lost = tyres.copy(id = 3, date = day.plusDays(1))
+        assertEquals(listOf(oil, tyres.copy(parentId = 1, notes = ""), lost), linkInvoices(listOf(oil, tyres, lost)))
+    }
 }

@@ -3,9 +3,10 @@ package com.micoche
 import java.time.DateTimeException
 import java.time.LocalDate
 import kotlin.math.abs
+import kotlin.math.tan
 
-/** Trozo de texto leído de la foto, con su posición en píxeles. */
-data class OcrLine(val text: String, val left: Int, val top: Int, val bottom: Int)
+/** Trozo de texto leído de la foto, con su posición en píxeles y su inclinación en grados. */
+data class OcrLine(val text: String, val left: Int, val top: Int, val bottom: Int, val right: Int = left, val angle: Float = 0f)
 
 /** Lo que se ha podido leer del tique; null lo que no. */
 data class Receipt(val ml: Int?, val milliPrice: Int?, val cents: Int?, val date: LocalDate?) {
@@ -15,15 +16,33 @@ data class Receipt(val ml: Int?, val milliPrice: Int?, val cents: Int?, val date
     val isSure get() = ml != null && milliPrice != null && cents != null && abs(totalCents(ml, milliPrice) - cents) <= 2
 }
 
-/** Junta en una fila lo que está a la misma altura: el lector separa la etiqueta de su importe. */
+/**
+ * Junta en una fila lo que está a la misma altura: el lector separa la etiqueta de su importe.
+ * De izquierda a derecha y cada trozo con el anterior más cercano, porque el papel sale torcido y abombado en las fotos.
+ */
 fun toRows(lines: List<OcrLine>): List<String> {
-    val rows = mutableListOf<MutableList<OcrLine>>()
-    for (line in lines.sortedBy { it.top + it.bottom }) {
-        val center = (line.top + line.bottom) / 2
-        val row = rows.lastOrNull()?.takeIf { center <= it.first().bottom && center >= it.first().top }
-        if (row != null) row += line else rows += mutableListOf(line)
+    val slope = tan(Math.toRadians(tilt(lines).toDouble()))
+    class Piece(val line: OcrLine) {
+        val y = (line.top + line.bottom) / 2 - slope * (line.left + line.right) / 2
+        /** La caja de un texto torcido es más alta que el texto. */
+        val height = line.bottom - line.top - abs(slope) * (line.right - line.left)
     }
-    return rows.map { row -> row.sortedBy { it.left }.joinToString(" ") { it.text } }
+    val rows = mutableListOf<MutableList<Piece>>()
+    for (piece in lines.sortedBy { it.left }.map(::Piece)) {
+        val row = rows.filter {
+            val last = it.last()
+            piece.line.left >= last.line.right - piece.height && abs(piece.y - last.y) <= maxOf(piece.height, last.height) / 2
+        }.minByOrNull { abs(piece.y - it.last().y) }
+        if (row != null) row += piece else rows += mutableListOf(piece)
+    }
+    return rows.sortedBy { row -> row.sumOf { it.y } / row.size }.map { row -> row.joinToString(" ") { it.line.text } }
+}
+
+/** Inclinación de la foto en grados: la mediana, contando más los textos largos, que son los que mejor la miden. */
+private fun tilt(lines: List<OcrLine>): Float {
+    val sorted = lines.filter { abs(it.angle) < 20 }.sortedBy { it.angle }
+    var left = sorted.sumOf { it.right - it.left } / 2
+    return sorted.firstOrNull { left -= it.right - it.left; left <= 0 }?.angle ?: 0f
 }
 
 private val NUMBER = Regex("""(?<![\d.,/:-])(\d{1,4})\s?[.,]\s?(\d{1,3})(?![\d/:-]|[.,]\d)""")

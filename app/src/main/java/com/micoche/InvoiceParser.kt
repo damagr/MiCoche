@@ -39,7 +39,7 @@ private val REAR = words("traser|tras\\.")
 
 /** Tipos de la app y las palabras con las que aparecen en una factura. */
 private val WORK = listOf(
-    "Aceite y filtro" to words("filtro (?:de |del )?aceite|cambio (?:de )?aceite|aceite (?:de )?motor|\\d{1,2}w-?\\d{2}\\b"),
+    "Aceite y filtro" to words("filtro (?:de |del )?aceite|cambio (?:de )?aceite|aceite (?:de )?motor|[\\do]{1,2}w-?\\d{2}\\b"),
     "Filtro de aire" to words("filtro (?:de |del )?aire"),
     "Filtro de habitáculo" to words("(?:filtro|elemento) (?:de |del )?(?:habitaculo|polen|cabina|antipolen)|antipolen"),
     "Bujías" to words("bujia"),

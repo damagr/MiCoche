@@ -180,7 +180,7 @@ private fun galleryDate(context: Context, image: Uri): LocalDate? = try {
 
 private fun TextRecognizer.read(photo: Photo) =
     Tasks.await(process(InputImage.fromBitmap(photo.bitmap, photo.rotation))).textBlocks.flatMap { it.lines }
-        .mapNotNull { line -> line.boundingBox?.let { OcrLine(line.text, it.left, it.top, it.bottom) } }
+        .mapNotNull { line -> line.boundingBox?.let { OcrLine(line.text, it.left, it.top, it.bottom, it.right, line.angle) } }
 
 private fun readPump(photo: Photo, lines: List<OcrLine>): Receipt {
     val text = parseReceipt(toRows(lines))

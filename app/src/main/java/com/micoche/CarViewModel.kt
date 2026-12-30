@@ -124,6 +124,11 @@ class CarViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 putString("screen", Json.encodeToString<Screen>(open))
             }
         }
+        viewModelScope.launch {
+            val services = dao.garage().first().services
+            val linked = linkInvoices(services) - services.toSet()
+            if (linked.isNotEmpty()) dao.save(linked)
+        }
         viewModelScope.launch(Dispatchers.IO) { deleteUnusedPhotos(photoFolder(app), dao.garage().first()) }
         viewModelScope.launch {
             val update = withContext(Dispatchers.IO) {
@@ -180,13 +185,12 @@ class CarViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     var selection by mutableStateOf<String?>(null)
 
     /** Al guardar, el taller enseña la parte del coche que se ha tocado. */
-    fun save(services: List<Service>) = change {
-        val ids = dao.save(services)
-        selection = "s${services.first().id.takeIf { it != 0L } ?: ids.first()}"
+    fun save(main: Service, nested: List<Service>) = change {
+        selection = "s${dao.save(main, nested)}"
         tab = Tab.SERVICES
     }
 
-    fun delete(service: Service) = change { dao.delete(service) }
+    fun delete(services: List<Service>) = change { dao.delete(services) }
 
     fun save(plan: ServicePlan) = change { dao.save(plan) }
     fun delete(plan: ServicePlan) = change { dao.delete(plan) }

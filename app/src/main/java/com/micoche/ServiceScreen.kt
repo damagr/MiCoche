@@ -1,5 +1,6 @@
 package com.micoche
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -7,9 +8,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +28,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -49,6 +55,10 @@ fun ServiceList(
 ) {
     val today = remember { LocalDate.now() }
     val next = remember(garage) { nextServices(garage, today).sortedByDescending { it.urgency } }
+    val history = remember(garage) {
+        val ids = garage.services.map { it.id }.toSet()
+        garage.services.filter { it.parentId !in ids }.asReversed()
+    }
     val focus = when (selection?.first()) {
         'd' -> garage.deadlines.find { "d${it.id}" == selection }?.let { it.title to it.urgency(today) }
         'p' -> next.find { "p${it.plan.id}" == selection }?.let { it.plan.type to it.urgency }
@@ -89,13 +99,22 @@ fun ServiceList(
 
             item { AddTitle("Historial") { open(Screen.EditService(null)) } }
             if (garage.services.isEmpty()) item { Empty("Apunta aquí los mantenimientos y reparaciones que hagas.") }
-            items(garage.services.asReversed(), key = { "s${it.id}" }) {
+            items(history, key = { "s${it.id}" }) {
+                val nested = garage.services.filter { other -> other.parentId == it.id }
                 card("s${it.id}", Screen.EditService(it)) { selected, edit, select ->
                     ItemCard(
                         it.type, if (it.cents > 0) euros(it.cents) else "",
                         listOf("${it.date.pretty()} · ${km(it.km)}", it.notes).filter(String::isNotEmpty).joinToString("\n"),
                         selected = selected,
-                        extra = it.photos.takeIf(List<String>::isNotEmpty)?.let { photos -> { PhotoStrip(photos, 64.dp) } },
+                        extra = if (nested.isEmpty() && it.photos.isEmpty()) null else { ->
+                            nested.forEach { other ->
+                                val key = "s${other.id}"
+                                NestedService(other, key == selection, { open(Screen.EditService(other)) }) {
+                                    onSelect(key.takeIf { it != selection })
+                                }
+                            }
+                            if (it.photos.isNotEmpty()) PhotoStrip(it.photos, 64.dp)
+                        },
                         actions = edit.takeIf { selected }, onClick = select,
                     )
                 }
@@ -153,6 +172,27 @@ fun NextServiceCard(
 )
 
 /** Lista de tipos habituales, más los que ya haya usado, más uno libre. */
+/** Otro trabajo de la misma factura, dentro de la tarjeta del principal. */
+@Composable
+private fun NestedService(service: Service, selected: Boolean, onEdit: () -> Unit, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(if (selected) colors.secondaryContainer else Color.Transparent)
+            .selectable(selected, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 8.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Text("+", Modifier.clearAndSetSemantics {}, colors.primary, style = MaterialTheme.typography.titleSmall)
+        Column(Modifier.weight(1f)) {
+            Text(service.type, style = MaterialTheme.typography.titleSmall)
+            if (service.notes.isNotEmpty()) {
+                Text(service.notes, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+        }
+        if (service.cents > 0) Text(euros(service.cents), style = MaterialTheme.typography.titleSmall)
+        if (selected) TextButton(onEdit) { Text("Editar") }
+    }
+}
+
 @Composable
 private fun TypePicker(type: String, used: List<String>, onChange: (String) -> Unit) {
     val known = remember(used) { (SERVICE_TYPES + used).distinct() }
@@ -167,7 +207,8 @@ private fun TypePicker(type: String, used: List<String>, onChange: (String) -> U
 private fun Garage.types() = services.map { it.type } + plans.map { it.type }
 
 @Composable
-fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (List<Service>) -> Unit, onDelete: (Service) -> Unit) {
+fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (Service, List<Service>) -> Unit, onDelete: (List<Service>) -> Unit) {
+    val nested = garage.services.filter { service != null && it.parentId == service.id }
     var type by rememberSaveable { mutableStateOf(service?.type ?: SERVICE_TYPES.first()) }
     var date by rememberSaveable { mutableStateOf(service?.date ?: LocalDate.now()) }
     var km by rememberSaveable { mutableStateOf((service?.km ?: garage.km)?.toString().orEmpty()) }
@@ -186,17 +227,19 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
         onBack,
         onSave = {
             if (kmValue != null && cents != null) {
-                val main = Service(service?.id ?: 0, garage.vehicles.first().id, type.trim(), date, kmValue, cents, notes.trim(), photos)
+                val main = Service(service?.id ?: 0, garage.vehicles.first().id, type.trim(), date, kmValue, cents, notes.trim(), photos, service?.parentId)
                 // El coste va entero en el primero, para no contarlo dos veces.
                 onSave(
-                    listOf(main) + (also - main.type).map {
-                        main.copy(id = 0, type = it, cents = 0, notes = "En la misma factura que «${main.type}»")
-                    },
+                    main,
+                    nested.map { it.copy(date = date, km = kmValue, photos = photos) } +
+                        (also - main.type).map { main.copy(id = 0, type = it, cents = 0, notes = "") },
                 )
             }
         },
         canSave = type.isNotBlank() && kmValue != null && cents != null && !copying,
-        onDelete = service?.let { { onDelete(it) } },
+        onDelete = service?.let { { onDelete(nested + it) } },
+        deleteMessage = if (nested.isEmpty()) "No se puede deshacer."
+        else "Se borrará también lo que va en la misma factura: ${nested.joinToString { it.type }}. No se puede deshacer.",
     ) {
         if (service == null) {
             InvoicePicker({ copying = it }) { invoice, pages ->
@@ -226,7 +269,7 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
         }
         TypePicker(type, garage.types()) { type = it }
         if (others.isNotEmpty()) {
-            Text("La factura también trae esto. Lo marcado se apunta aparte, sin repetir el coste:")
+            Text("La factura también trae esto. Lo marcado se apunta dentro del mismo registro:")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 others.forEach {
                     FilterChip(it in also, { also = if (it in also) also - it else also + it }, { Text(it) })

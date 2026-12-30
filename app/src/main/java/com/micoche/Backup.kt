@@ -27,10 +27,10 @@ import java.util.zip.ZipOutputStream
 /**
  * Subir si cambia el formato, y convertir las versiones anteriores al leer.
  * 2: color del vehículo. 3: tipo. 4: km iniciales, última vez de cada intervalo y pagos. 5: imágenes del historial.
- * 6: modelo 3D elegido.
+ * 6: modelo 3D elegido. 7: lo que va en la misma factura.
  * Las copias anteriores no los traen y se quedan con los valores por defecto.
  */
-private const val BACKUP_VERSION = 6
+private const val BACKUP_VERSION = 7
 
 @Serializable
 private data class Version(val app: String, val version: Int)
@@ -62,7 +62,7 @@ fun readBackup(text: String): Garage {
         if (!garage.services.all { service -> service.photos.all(PHOTO_NAME::matches) }) {
             throw ImportException("La copia tiene imágenes dañadas.")
         }
-        return garage
+        return garage.copy(services = linkInvoices(garage.services))
     } catch (_: SerializationException) {
         throw ImportException("El archivo no es una copia de MiCoche o está dañado.")
     } catch (_: DateTimeException) {

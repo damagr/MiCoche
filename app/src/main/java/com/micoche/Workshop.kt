@@ -2,6 +2,7 @@ package com.micoche
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -109,6 +110,7 @@ fun rememberWorkshop(): Workshop {
 }
 
 /** El color de la pieza dice su estado; lo ya hecho va en el color de la app. */
+@SuppressLint("ClickableViewAccessibility") // solo mira el gesto: lo sigue atendiendo la página
 @Composable
 fun WorkshopView(workshop: Workshop, vehicle: Vehicle, work: String, urgency: Urgency?, modifier: Modifier) {
     val highlight = when (urgency) {
@@ -123,6 +125,11 @@ fun WorkshopView(workshop: Workshop, vehicle: Vehicle, work: String, urgency: Ur
             workshop.view.apply {
                 (parent as? ViewGroup)?.removeView(this)
                 onResume()
+                // Al girar el coche, que no se desplace también la pantalla.
+                setOnTouchListener { view, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) view.parent?.requestDisallowInterceptTouchEvent(true)
+                    false
+                }
             }
         },
         modifier = modifier.semantics { contentDescription = "${vehicle.type.label} en 3D" },

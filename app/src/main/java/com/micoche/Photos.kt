@@ -200,6 +200,7 @@ fun InvoicePicker(onBusy: (Boolean) -> Unit, onRead: (Invoice, List<String>) -> 
     }
 
     val document = rememberLauncherForActivityResult(OpenDocument()) { it?.let(::read) }
+    val gallery = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(::read) }
     val camera = rememberLauncherForActivityResult(TakePicture()) { if (it) read(cameraPhoto(context, CAMERA_INDEX)) }
 
     SectionTitle("Rellenar con la factura")
@@ -215,11 +216,12 @@ fun InvoicePicker(onBusy: (Boolean) -> Unit, onRead: (Invoice, List<String>) -> 
             Modifier.weight(1f), enabled = !busy,
         ) {
             AppIcon(R.drawable.ic_camera, null)
-            Text("Hacer foto", Modifier.padding(start = 8.dp))
+            Text("Foto", Modifier.padding(start = 8.dp))
         }
-        OutlinedButton({ document.launch(arrayOf("application/pdf", "image/*")) }, Modifier.weight(1f), enabled = !busy) {
-            Text("PDF o imagen")
-        }
+        OutlinedButton(
+            { gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, Modifier.weight(1f), enabled = !busy,
+        ) { Text("Galería", maxLines = 1) }
+        OutlinedButton({ document.launch(arrayOf("application/pdf")) }, Modifier.weight(1f), enabled = !busy) { Text("PDF") }
     }
     Text(
         if (busy) "Leyendo la factura…" else status.ifEmpty { "Se lee en el móvil, sin enviarla a ningún sitio. Quedará adjunta." },
