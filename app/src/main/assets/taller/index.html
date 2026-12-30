@@ -167,7 +167,8 @@ function fail(err){
     scene.add(car);
     car.traverse(o=>{ if(!o.isMesh)return;
       const name=[o,o.parent].map(n=>n.name.replace(/(_\d+)+$/,'')).find(n=>LOOK[n])??o.parent.name, // el cargador numera los nombres repetidos
-        map=o.material.map, m=o.material=LOOK[name]?.clone()??o.material;
+        {map,side}=o.material, m=o.material=LOOK[name]?.clone()??o.material;
+      m.side=side; // algunos modelos del catálogo tienen caras del revés
       if(map&&LOOK[name]){m.map=map;if(name==='Skin')m.onBeforeCompile=tint;else if(name!=='Paint')m.color.set('#fff')}
       m.userData={opacity:m.opacity,transparent:m.transparent,emissive:m.emissive.clone(),power:m.emissiveIntensity};
       meshes.push({m,o,name,inside:!!hidden[name]&&name!=='Wipers',fade:1,hot:0}); });

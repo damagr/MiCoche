@@ -25,6 +25,9 @@ class CatalogTest {
         assertEquals("serie3-e90", model("BMW", "Serie 3", 2005))
         assertEquals("a4-b5", model("Audi", "A4", 2000, VehicleType.SEDAN))
         assertEquals("a4-b5-avant", model("Audi", "A4", 2000, VehicleType.ESTATE))
+        assertEquals("civic-x", model("Honda", "Civic", 2018))
+        assertEquals("jazz-i", model("Honda", "Jazz", 2006))
+        for (name in listOf("CR-V", "CRV", "CR V")) assertEquals(name, "cr-v-iv", model("Honda", name, 2015))
         for (name in listOf("A3", "a3 Sportback", "A3 1.5 TFSI", "S3", "RS3")) assertEquals(name, "a3", model("Audi", name, 2018))
     }
 

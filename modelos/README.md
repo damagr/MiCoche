@@ -2,7 +2,7 @@
 
 La app baja de aquí el modelo del coche del usuario, una sola vez, y lo guarda en el móvil. Si el coche no está, usa uno genérico de su tipo.
 
-Todos son de Sketchfab, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Están modificados: escalados, simplificados, con otros materiales y sin matrículas; en el Clio y el Fiat 500 la textura es nueva. Ni los autores ni las marcas tienen relación con MiCoche.
+Todos son de Sketchfab, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Están modificados: escalados, simplificados, con otros materiales y sin matrículas; en el Clio, el CR-V y el Fiat 500 la textura es nueva. Ni los autores ni las marcas tienen relación con MiCoche.
 
 | Coche | Años | Archivo | Original | Autor |
 |---|---|---|---|---|
@@ -28,6 +28,9 @@ Todos son de Sketchfab, con licencia [CC BY 4.0](https://creativecommons.org/lic
 | Volkswagen Passat | 2014–2023 | [passat-b8.glb](passat-b8.glb) | [low-poly Volkswagen Passat B8](https://sketchfab.com/3d-models/low-poly-volkswagen-passat-b8-de203c04b4da40c8beb9a460ffe3eb7e) | D.U. |
 | BMW Serie 3 | 1998–2004 | [serie3-e46.glb](serie3-e46.glb) | [Low Poly Car - BMW E46 1998](https://sketchfab.com/3d-models/low-poly-car-bmw-e46-1998-d9bfd8126e754164b48ded833c017bbf) | ROH3D |
 | BMW Serie 3 | 2005–2011 | [serie3-e90.glb](serie3-e90.glb) | [BMW 320i E90 Low Polly](https://sketchfab.com/3d-models/bmw-320i-e90-low-polly-28f0bc2f0083417a8e521150529034d6) | rifdanzz |
+| Honda Civic | 2017–2021 | [civic-x.glb](civic-x.glb) | [Honda Civic Type-R](https://sketchfab.com/3d-models/honda-civic-type-r-770a5c9b025449f59769d8cd27d915bb) | shindedhirendra780 |
+| Honda CR-V | 2012–2018 | [cr-v-iv.glb](cr-v-iv.glb) | [2015 Honda CR-V](https://sketchfab.com/3d-models/2015-honda-cr-v-8d478eeb3681481596a32126c3ac6906) | ImperialBlue |
+| Honda Jazz | 2001–2008 | [jazz-i.glb](jazz-i.glb) | [2006 Honda Fit  GD3](https://sketchfab.com/3d-models/2006-honda-fit-gd3-045b9221007747ae87e459710f5287ff) | kusuma844 |
 | Hyundai Tucson | 2015–2020 | [tucson-iii.glb](tucson-iii.glb) | [2015 Hyundai Tucson](https://sketchfab.com/3d-models/2015-hyundai-tucson-7674a3bd168a451daf73fc0a33d39589) | razor24 |
 
 ## Añadir un coche
