@@ -2,7 +2,7 @@ Audi+s3, de RADMATTER12.
 https://sketchfab.com/3d-models/audis3-5ea6336e06dd49f58639aa3c5d9f3aa3 (obtenido de Objaverse)
 Licencia declarada por su autor: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 
-Cambios (app/src/main/assets/taller/coches/a3.glb): se han quitado las líneas y los restos sueltos, se han agrupado las
+Cambios (modelos/a3.glb): se han quitado las líneas y los restos sueltos, se han agrupado las
 piezas y se han cambiado los materiales. El motor, la suspensión, el salpicadero y los limpiaparabrisas son nuestros.
 
 Audi y S3 son marcas de AUDI AG. MiCoche no tiene relación con la marca.
@@ -24,3 +24,7 @@ Licencia: Creative Commons Attribution 4.0 International, https://creativecommon
 
 Cambios (app/src/main/assets/taller/coches/moto.glb): simplificada, con las piezas agrupadas, otros materiales, la
 pintura en blanco y la matrícula vacía.
+
+--------
+
+Los demás coches con modelo propio: autores, enlaces y cambios en modelos/README.md. También son CC BY 4.0.

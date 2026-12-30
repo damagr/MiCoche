@@ -1,0 +1,43 @@
+package com.micoche
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** Con el catálogo que se publica en la carpeta modelos. */
+class CatalogTest {
+    private val folder = File("../modelos")
+    private val catalog = parseCatalog(File(folder, "catalogo.json").readText())
+
+    private fun model(make: String, model: String, year: Int? = null, type: VehicleType = VehicleType.HATCHBACK) =
+        catalog.match(Vehicle(1, "Coche", make = make, model = model, year = year, type = type))?.id
+
+    @Test fun eligeLaGeneracion() {
+        assertEquals("clio-ii", model("Renault", "Clio", 2009))
+        assertEquals("clio-ii", model("RENAULT", "Clio Campus 1.2", 2009))
+        assertNull(model("Renault", "Clio", 2020))
+        assertEquals("megane-ii", model("Renault", "Mégane", 2005))
+        assertEquals("octavia-i", model("Škoda", "Octavia", 2001))
+        assertEquals("octavia-iv", model("Skoda", "Octavia"))
+        assertEquals("serie3-e46", model("BMW", "320d", 2003))
+        assertEquals("serie3-e90", model("BMW", "Serie 3", 2005))
+        assertEquals("a4-b5", model("Audi", "A4", 2000, VehicleType.SEDAN))
+        assertEquals("a4-b5-avant", model("Audi", "A4", 2000, VehicleType.ESTATE))
+        for (name in listOf("A3", "a3 Sportback", "A3 1.5 TFSI", "S3", "RS3")) assertEquals(name, "a3", model("Audi", name, 2018))
+    }
+
+    @Test fun losDemasUsanElGenerico() {
+        for ((make, name) in listOf("Audi" to "Q3", "Mazda" to "3", "Fiat" to "500X", "Mini" to "Countryman", "" to ""))
+            assertNull("$make $name", model(make, name, 2010))
+        assertNull(model("Audi", "A3", 2018, VehicleType.MOTORCYCLE))
+    }
+
+    @Test fun losArchivosSonLosDelCatalogo() {
+        val files = folder.listFiles { file -> file.extension == "glb" }!!.map { it.nameWithoutExtension }.toSet()
+        assertEquals(files, catalog.map { it.id }.toSet())
+        for (model in catalog) assertEquals(model.id, model.sha256, sha256(File(folder, "${model.id}.glb").readBytes()))
+        assertTrue(catalog.all { it.type == null || it.type in VehicleType.entries.map(VehicleType::name) })
+    }
+}

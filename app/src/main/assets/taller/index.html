@@ -12,9 +12,10 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 <script type="importmap">{"imports":{"three":"./three/three.module.js"}}</script>
 <script>
 // La app llama a show() cuando cambia algo, también mientras se carga. Hasta la primera vez no se sabe qué vehículo es.
-const wanted={part:null,hot:'#ff6a3d',paint:'#f2f3f1',model:null};
+const wanted={part:null,hot:'#ff6a3d',paint:'#f2f3f1',model:null,axes:null};
 let start; const started=new Promise(done=>start=done);
-function show(part,hot,paint,model){Object.assign(wanted,{part,hot,paint,model});start()}
+// axes: solo en los modelos descargados del catálogo; son los valores de car().
+function show(part,hot,paint,model,axes=null){Object.assign(wanted,{part,hot,paint,model,axes});start()}
 </script>
 </head>
 <body>
@@ -44,21 +45,20 @@ const MOTO={
  LIGHTS:{match:/^(Head|Tail)lights/,at:V(0,.8,.5),from:V(-1.1,1.2,2.7)},
  AXLES:{match:/^Suspension/,at:V(0,.5,0),from:V(-2.4,.95,1.2)},
  HOME:{at:V(0,.52,0),from:V(-2,.95,2.3)}};
-// Modelos: coches/<nombre>.glb, en metros, con el morro hacia +Z y las piezas agrupadas con los nombres de LOOK.
+// Modelos: coches/<nombre>.glb, o /modelos/<nombre>.glb si es del catálogo, en metros, con el morro hacia +Z y las piezas agrupadas con los nombres de LOOK.
 // front/rear: ejes · track: del centro a la rueda · dash, wipers: alto y fondo de esas piezas, junto al parabrisas.
-const car=(front,rear,track,y,z)=>({front,rear,track,dash:[y-.07,z-.2],wipers:[y,z+.05]});
+const car3d=(front,rear,track,y,z)=>({front,rear,track,dash:[y-.07,z-.2],wipers:[y,z+.05]});
 const MODELS={
- a3:{front:1.33,rear:-1.31,track:.8,dash:[.84,.86],wipers:[.965,1.075]},
- urbano:car(1.09,-1.25,0.63,0.96,1.13),
- compacto:car(1.26,-1.34,0.75,1.01,1.13),
- sedan:car(1.42,-1.38,0.74,0.96,1.07),
- familiar:car(1.43,-1.39,0.75,0.97,1.09),
- coupe:car(1.24,-1.27,0.69,0.92,0.78),
- deportivo:car(1.23,-1.5,0.76,0.77,1.15),
- monovolumen:car(1.53,-1.4,0.72,1.18,1.58),
- suv:car(1.43,-1.3,0.73,1.23,1.07),
- todoterreno:car(1.3,-1.17,0.78,1.22,0.52),
- pickup:car(1.69,-1.46,0.72,1.21,1.34),
+ urbano:car3d(1.09,-1.25,0.63,0.96,1.13),
+ compacto:car3d(1.26,-1.34,0.75,1.01,1.13),
+ sedan:car3d(1.42,-1.38,0.74,0.96,1.07),
+ familiar:car3d(1.43,-1.39,0.75,0.97,1.09),
+ coupe:car3d(1.24,-1.27,0.69,0.92,0.78),
+ deportivo:car3d(1.23,-1.5,0.76,0.77,1.15),
+ monovolumen:car3d(1.53,-1.4,0.72,1.18,1.58),
+ suv:car3d(1.43,-1.3,0.73,1.23,1.07),
+ todoterreno:car3d(1.3,-1.17,0.78,1.22,0.52),
+ pickup:car3d(1.69,-1.46,0.72,1.21,1.34),
  moto:{views:MOTO}};
 const HOME={at:V(0,.6,0),from:V(3.9,1.45,4.6)};
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -119,6 +119,8 @@ function fail(err){
   const phys=o=>new THREE.MeshPhysicalMaterial(o), std=o=>new THREE.MeshStandardMaterial({roughness:.55,...o});
   const LOOK={
     Paint:phys({metalness:.1,roughness:.34,clearcoat:1,clearcoatRoughness:.04}),
+    // Carrocería con todo en una textura: donde el alfa baja de 1 va la pintura, en gris, y ahí se aplica el color.
+    Skin:phys({metalness:.1,roughness:.34,clearcoat:1,clearcoatRoughness:.04}),
     Black:phys({color:'#0b0c0d',roughness:.3,clearcoat:.8}), Trim:std({color:'#1b1c1d'}), Under:std({color:'#121213',roughness:.9}),
     Chrome:std({color:'#c9ccce',metalness:1,roughness:.22}), Interior:std({color:'#2b2725',roughness:.85}),
     Glass:phys({color:'#0a0d0f',roughness:.04,clearcoat:1,transparent:true,opacity:.86}),
@@ -127,13 +129,17 @@ function fail(err){
     Headlights:std({color:'#dfe3e6',metalness:.5,roughness:.25,emissive:'#cfe2ff',emissiveIntensity:.35}),
     Taillights:phys({color:'#7a0508',roughness:.15,clearcoat:1,emissive:'#ff1a10',emissiveIntensity:.25}),
     Rims:std({color:'#8f9498',metalness:.9,roughness:.3}), Tyres:std({color:'#0e0e0f',roughness:.92}),
+    Hubcap:std({color:'#a4a8ac',metalness:.25,roughness:.45}), // tapacubos lisos de los modelos sencillos
     BrakeDisc:std({color:'#8a8d90',metalness:.9,roughness:.4}), BrakePad:std({color:'#3a3c3e',metalness:.4}),
     // Solo en la moto; en los coches van por dentro.
     Parts:std({metalness:.35}), Engine:std({metalness:.6,roughness:.45}), EngineChain:std({color:'#8a8d90',metalness:.9,roughness:.35}), Suspension:std({metalness:.6,roughness:.35})};
   let car=null, mirror=null, views=null, meshes=[], loaded=null;
-  async function load(model){
+  const tint=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+    'vec4 skin=texture2D(map,vMapUv);diffuseColor.rgb=skin.rgb*mix(vec3(1.),diffuseColor.rgb,clamp((1.-skin.a)*2.,0.,1.));')};
+  async function load(model,axes){
     loaded=model;
-    const spec=MODELS[model]??MODELS.compacto, next=(await new GLTFLoader().loadAsync(`coches/${MODELS[model]?model:'compacto'}.glb`)).scene;
+    const spec=axes?car3d(...axes):MODELS[model]??MODELS.compacto,
+      next=(await new GLTFLoader().loadAsync(axes?`/modelos/${model}.glb`:`coches/${MODELS[model]?model:'compacto'}.glb`)).scene;
     if(loaded!==model)return; // se ha cambiado de coche mientras cargaba
     for(const old of[car,mirror])if(old){scene.remove(old);old.traverse(o=>o.geometry?.dispose())}
     car=next;meshes=[];views=spec.views;shadow.scale.set(views?.45:1,views?.5:1,1);
@@ -160,9 +166,9 @@ function fail(err){
     }
     scene.add(car);
     car.traverse(o=>{ if(!o.isMesh)return;
-      const own=o.name.replace(/_\d+$/,''), name=LOOK[own]?own:o.parent.name, // el cargador numera los nombres repetidos
+      const name=[o,o.parent].map(n=>n.name.replace(/(_\d+)+$/,'')).find(n=>LOOK[n])??o.parent.name, // el cargador numera los nombres repetidos
         map=o.material.map, m=o.material=LOOK[name]?.clone()??o.material;
-      if(map&&LOOK[name]){m.map=map;if(name!=='Paint')m.color.set('#fff')}
+      if(map&&LOOK[name]){m.map=map;if(name==='Skin')m.onBeforeCompile=tint;else if(name!=='Paint')m.color.set('#fff')}
       m.userData={opacity:m.opacity,transparent:m.transparent,emissive:m.emissive.clone(),power:m.emissiveIntensity};
       meshes.push({m,o,name,inside:!!hidden[name]&&name!=='Wipers',fade:1,hot:0}); });
     mirror=car.clone();mirror.scale.y*=-1;scene.add(mirror); // comparte los materiales: también se ilumina y se vuelve translúcido
@@ -180,8 +186,8 @@ function fail(err){
   controls.addEventListener('start',()=>{move=null;controls.autoRotate=false});
   const HOT=new THREE.Color();
   function sync(){
-    if(wanted.model!==shown.model&&shown.model)load(wanted.model).catch(fail);
-    if(wanted.paint!==shown.paint)meshes.forEach(x=>{if(x.name==='Paint')x.m.color.set(wanted.paint)});
+    if(wanted.model!==shown.model&&shown.model)load(wanted.model,wanted.axes).catch(fail);
+    if(wanted.paint!==shown.paint)meshes.forEach(x=>{if(x.name==='Paint'||x.name==='Skin')x.m.color.set(wanted.paint)});
     if(wanted.hot!==shown.hot)HOT.set(wanted.hot);
     if(wanted.part!==shown.part){part=(views??PARTS)[wanted.part]??null;go(part??views?.HOME??HOME)}
     shown={...wanted};
@@ -195,7 +201,7 @@ function fail(err){
     camera.updateProjectionMatrix();
   }
   addEventListener('resize',size);size();
-  await started;await load(wanted.model);shown.model=loaded;shown.part=null; // wanted puede haber cambiado entretanto
+  await started;await load(wanted.model,wanted.axes);shown.model=loaded;shown.part=null; // wanted puede haber cambiado entretanto
   controls.target.copy((views?.HOME??HOME).at);camera.position.copy((views?.HOME??HOME).from);if(views)controls.minDistance=1.8;
   const clock=new THREE.Clock();
   renderer.setAnimationLoop(()=>{
