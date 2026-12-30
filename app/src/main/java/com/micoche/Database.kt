@@ -90,6 +90,8 @@ data class Vehicle(
     @ColumnInfo(defaultValue = "HATCHBACK") val type: VehicleType = VehicleType.HATCHBACK,
     /** Los que tenía al empezar a usar la app. */
     val initialKm: Int? = null,
+    /** Modelo 3D elegido a mano: id del catálogo o [VehicleType.file]. Null para el que corresponda. */
+    val look: String? = null,
     val guid: String? = null,
 )
 
@@ -311,6 +313,12 @@ private val ADD_START_AND_PAYMENTS = object : Migration(3, 4) {
     }
 }
 
+private val ADD_LOOK = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Vehicle ADD COLUMN look TEXT")
+    }
+}
+
 private val ADD_PHOTOS = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE Service ADD COLUMN photos TEXT NOT NULL DEFAULT '[]'")
@@ -319,7 +327,7 @@ private val ADD_PHOTOS = object : Migration(4, 5) {
 
 @Database(
     entities = [Vehicle::class, Refuel::class, Service::class, ServicePlan::class, Deadline::class, Parking::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -332,7 +340,7 @@ abstract class CarDatabase : RoomDatabase() {
         /** Una sola instancia: la comparten la pantalla y los avisos en segundo plano. */
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, CarDatabase::class.java, "micoche.db")
-                .addMigrations(ADD_COLOR, ADD_TYPE, ADD_START_AND_PAYMENTS, ADD_PHOTOS).build().also { instance = it }
+                .addMigrations(ADD_COLOR, ADD_TYPE, ADD_START_AND_PAYMENTS, ADD_PHOTOS, ADD_LOOK).build().also { instance = it }
         }
     }
 }

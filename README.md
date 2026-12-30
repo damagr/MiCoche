@@ -7,7 +7,7 @@ guardan solo en el móvil.
 - **Importación de Fuelio** desde su copia CSV (km y litros).
 - **Taller en 3D**: al tocar un mantenimiento, el vehículo gira y señala la parte de la que se trata. Hay moto y diez
   tipos de coche. Si el tuyo está entre los [26 con modelo propio](modelos/README.md), basta con poner marca y modelo: se
-  baja de este repositorio la primera vez y se queda en el móvil.
+  baja de este repositorio la primera vez y se queda en el móvil. Al editar el vehículo se ve cómo queda y se puede elegir otro.
 - **Mantenimiento** por km o por meses, y avisos de ITV, seguro e impuesto, también con pagos fraccionados. Neumáticos y
   pastillas, por ejes o todos a la vez.
 - **Estadísticas** de consumo, precio y gasto, por año.

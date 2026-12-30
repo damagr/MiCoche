@@ -10,6 +10,7 @@ class VehicleTypeTest {
         for (file in VehicleType.entries.map { it.file }) {
             assertTrue(file, File("src/main/assets/taller/coches/$file.glb").exists())
             assertTrue(file, " $file:" in page)
+            assertTrue(file, File("src/main/assets/taller/miniaturas/$file.webp").exists())
         }
     }
 }

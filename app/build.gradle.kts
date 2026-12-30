@@ -6,7 +6,7 @@ plugins {
 }
 
 // Para publicar una versión nueva basta con subir este número (X.Y.Z) y hacer push a main.
-val appVersion = "1.6.1"
+val appVersion = "1.7.0"
 
 android {
     namespace = "com.micoche"

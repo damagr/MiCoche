@@ -22,6 +22,19 @@ enum class CarPart(words: String) {
     }
 }
 
+/** Eje al que se refiere un mantenimiento. */
+enum class CarEnd {
+    FRONT, REAR;
+
+    companion object {
+        /** Null si no se dice o si son los dos. */
+        fun of(text: String): CarEnd? {
+            val front = text.contains("delanter", ignoreCase = true)
+            return if (front == text.contains("traser", ignoreCase = true)) null else if (front) FRONT else REAR
+        }
+    }
+}
+
 enum class Urgency { OK, SOON, OVERDUE }
 
 private const val SOON_KM = 1000

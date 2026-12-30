@@ -27,9 +27,10 @@ import java.util.zip.ZipOutputStream
 /**
  * Subir si cambia el formato, y convertir las versiones anteriores al leer.
  * 2: color del vehículo. 3: tipo. 4: km iniciales, última vez de cada intervalo y pagos. 5: imágenes del historial.
+ * 6: modelo 3D elegido.
  * Las copias anteriores no los traen y se quedan con los valores por defecto.
  */
-private const val BACKUP_VERSION = 5
+private const val BACKUP_VERSION = 6
 
 @Serializable
 private data class Version(val app: String, val version: Int)

@@ -13,6 +13,9 @@ class CarPartTest {
             "Cambio de RUEDA" to CarPart.TYRES, "Pastillas de freno" to CarPart.BRAKES,
         ).forEach { (text, part) -> assertEquals(text, part, CarPart.of(text)) }
         listOf("Revisión general", "Reparación", "ITV", "", "Ejemplo").forEach { assertNull(it, CarPart.of(it)) }
+        assertEquals(CarEnd.FRONT, CarEnd.of("Neumáticos delanteros"))
+        assertEquals(CarEnd.REAR, CarEnd.of("Pastillas de freno TRASERAS"))
+        listOf("Neumáticos", "Delanteros y traseros").forEach { assertNull(it, CarEnd.of(it)) }
     }
 
     @Test fun copiaAntiguaSinColorNiTipo() {

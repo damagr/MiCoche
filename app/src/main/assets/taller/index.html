@@ -12,10 +12,11 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 <script type="importmap">{"imports":{"three":"./three/three.module.js"}}</script>
 <script>
 // La app llama a show() cuando cambia algo, también mientras se carga. Hasta la primera vez no se sabe qué vehículo es.
-const wanted={part:null,hot:'#ff6a3d',paint:'#f2f3f1',model:null,axes:null};
+const wanted={part:null,hot:'#ff6a3d',paint:'#f2f3f1',model:null,axes:null,end:null};
 let start; const started=new Promise(done=>start=done);
 // axes: solo en los modelos descargados del catálogo; son los valores de car().
-function show(part,hot,paint,model,axes=null){Object.assign(wanted,{part,hot,paint,model,axes});start()}
+// end: 'FRONT' o 'REAR' si la pieza es solo de un eje.
+function show(part,hot,paint,model,axes=null,end=null){Object.assign(wanted,{part,hot,paint,model,axes,end});start()}
 </script>
 </head>
 <body>
@@ -104,7 +105,7 @@ function fail(err){
   box(scene,15,.1,15,0,4.6,0,new THREE.MeshStandardMaterial({color:'#1c1917',roughness:1,envMapIntensity:.1}));
   for(const x of[-3.2,0,3.2]){box(scene,.16,.08,8,x,4.3,0,tube);box(scene,.4,.1,8.2,x,4.38,0,steel)}
   // El suelo deja ver una copia invertida del coche: eso es el reflejo.
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(15,15),new THREE.MeshStandardMaterial({map:noise([30,27,25],8,4),roughness:.42,transparent:true,opacity:.8,envMapIntensity:.4}));
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(15,15),new THREE.MeshStandardMaterial({map:noise([30,27,25],8,4),roughness:.42,transparent:true,opacity:.9,envMapIntensity:.4}));
   floor.rotation.x=-Math.PI/2;scene.add(floor);
   const ring=new THREE.Mesh(new THREE.RingGeometry(2.72,2.76,96),coral);ring.rotation.x=-Math.PI/2;ring.position.y=.004;scene.add(ring);
   let shadow;
@@ -118,13 +119,13 @@ function fail(err){
 
   const phys=o=>new THREE.MeshPhysicalMaterial(o), std=o=>new THREE.MeshStandardMaterial({roughness:.55,...o});
   const LOOK={
-    Paint:phys({metalness:.1,roughness:.34,clearcoat:1,clearcoatRoughness:.04}),
+    Paint:phys({metalness:.05,roughness:.46,clearcoat:.35,clearcoatRoughness:.3,envMapIntensity:.6}),
     // Carrocería con todo en una textura: donde el alfa baja de 1 va la pintura, en gris, y ahí se aplica el color.
-    Skin:phys({metalness:.1,roughness:.34,clearcoat:1,clearcoatRoughness:.04}),
-    Black:phys({color:'#0b0c0d',roughness:.3,clearcoat:.8}), Trim:std({color:'#1b1c1d'}), Under:std({color:'#121213',roughness:.9}),
+    Skin:phys({metalness:.05,roughness:.46,clearcoat:.35,clearcoatRoughness:.3,envMapIntensity:.6}),
+    Black:phys({color:'#0b0c0d',roughness:.45,clearcoat:.3,clearcoatRoughness:.3}), Trim:std({color:'#1b1c1d'}), Under:std({color:'#121213',roughness:.9}),
     Chrome:std({color:'#c9ccce',metalness:1,roughness:.22}), Interior:std({color:'#2b2725',roughness:.85}),
-    Glass:phys({color:'#0a0d0f',roughness:.04,clearcoat:1,transparent:true,opacity:.86}),
-    Windscreen:phys({color:'#0a0d0f',roughness:.04,clearcoat:1,transparent:true,opacity:.6}),
+    Glass:phys({color:'#0a0d0f',roughness:.16,clearcoat:.5,clearcoatRoughness:.16,envMapIntensity:.6,transparent:true,opacity:.86}),
+    Windscreen:phys({color:'#0a0d0f',roughness:.16,clearcoat:.5,clearcoatRoughness:.16,envMapIntensity:.6,transparent:true,opacity:.6}),
     HeadlightGlass:phys({color:'#dfe8ee',roughness:.03,transparent:true,opacity:.22}),
     Headlights:std({color:'#dfe3e6',metalness:.5,roughness:.25,emissive:'#cfe2ff',emissiveIntensity:.35}),
     Taillights:phys({color:'#7a0508',roughness:.15,clearcoat:1,emissive:'#ff1a10',emissiveIntensity:.25}),
@@ -165,13 +166,22 @@ function fail(err){
     inside('Wipers',block(.62,.018,.022),.3,wy,wz,0,.1,-.03);inside('Wipers',block(.52,.018,.022),-.32,wy,wz,0,.1,.03);
     }
     scene.add(car);
+    // Las ruedas y los frenos vienen en una sola pieza: se separan por ejes para poder señalar solo uno.
+    car.updateMatrixWorld(true);
+    const wheels=[];car.traverse(o=>{if(o.isMesh&&o.geometry.index&&[o,o.parent].some(n=>/^(Tyres|Brake)/.test(n.name)))wheels.push(o)});
+    for(const o of wheels){
+      const g=o.geometry,i=g.index,ends=[[],[]],v=V(0,0,0);
+      for(let t=0;t<i.count;t+=3){const c=[i.getX(t),i.getX(t+1),i.getX(t+2)];ends[v.fromBufferAttribute(g.attributes.position,c[0]).applyMatrix4(o.matrixWorld).z>0?0:1].push(...c)}
+      if(!ends[1].length||!ends[0].length){o.userData.end=ends[0].length?'FRONT':'REAR';continue}
+      const rear=o.clone();rear.geometry=g.clone();g.setIndex(ends[0]);rear.geometry.setIndex(ends[1]);o.userData.end='FRONT';rear.userData={end:'REAR'};o.parent.add(rear);
+    }
     car.traverse(o=>{ if(!o.isMesh)return;
       const name=[o,o.parent].map(n=>n.name.replace(/(_\d+)+$/,'')).find(n=>LOOK[n])??o.parent.name, // el cargador numera los nombres repetidos
         {map,side}=o.material, m=o.material=LOOK[name]?.clone()??o.material;
       m.side=side; // algunos modelos del catálogo tienen caras del revés
       if(map&&LOOK[name]){m.map=map;if(name==='Skin')m.onBeforeCompile=tint;else if(name!=='Paint')m.color.set('#fff')}
       m.userData={opacity:m.opacity,transparent:m.transparent,emissive:m.emissive.clone(),power:m.emissiveIntensity};
-      meshes.push({m,o,name,inside:!!hidden[name]&&name!=='Wipers',fade:1,hot:0}); });
+      meshes.push({m,o,name,end:o.userData.end,inside:!!hidden[name]&&name!=='Wipers',fade:1,hot:0}); });
     mirror=car.clone();mirror.scale.y*=-1;scene.add(mirror); // comparte los materiales: también se ilumina y se vuelve translúcido
     mirror.traverse(o=>{if(hidden[o.name])o.visible=false});
     shown.paint=null;shown.part=undefined; // se vuelve a colocar la cámara
@@ -190,7 +200,10 @@ function fail(err){
     if(wanted.model!==shown.model&&shown.model)load(wanted.model,wanted.axes).catch(fail);
     if(wanted.paint!==shown.paint)meshes.forEach(x=>{if(x.name==='Paint'||x.name==='Skin')x.m.color.set(wanted.paint)});
     if(wanted.hot!==shown.hot)HOT.set(wanted.hot);
-    if(wanted.part!==shown.part){part=(views??PARTS)[wanted.part]??null;go(part??views?.HOME??HOME)}
+    if(wanted.part!==shown.part||wanted.end!==shown.end){
+      part=(views??PARTS)[wanted.part]??null;
+      const back=v=>V(v.x,v.y,-v.z);
+      go(part&&wanted.end==='REAR'?{at:back(part.at),from:back(part.from)}:part??views?.HOME??HOME)}
     shown={...wanted};
   }
 
@@ -217,7 +230,7 @@ function fail(err){
     camera.position.set(THREE.MathUtils.clamp(camera.position.x,-6.8,6.8),THREE.MathUtils.clamp(camera.position.y,.3,4),THREE.MathUtils.clamp(camera.position.z,-6.6,6.8));camera.lookAt(controls.target);
     const pulse=still?1:.75+.25*Math.sin(clock.elapsedTime*3.2), e=still?1:1-Math.exp(-dt*5);
     for(const x of meshes){
-      const on=!!part&&part.match.test(x.name);
+      const on=!!part&&part.match.test(x.name)&&(!wanted.end||!x.end||x.end===wanted.end);
       x.fade+=((part&&!on?.17:1)-x.fade)*e; x.hot+=((on?1:0)-x.hot)*e;
       if(x.inside)x.o.visible=x.hot>.03;
       const u=x.m.userData, solid=x.fade>.985, clear=u.transparent||!solid;

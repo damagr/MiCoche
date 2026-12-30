@@ -2,7 +2,7 @@
 
 La app baja de aquí el modelo del coche del usuario, una sola vez, y lo guarda en el móvil. Lo elige por marca y modelo; el año es opcional y sirve para acertar con la generación. Si el coche no está, usa uno genérico de su tipo.
 
-Todos son de Sketchfab, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Están modificados: escalados, simplificados y con otros materiales; en el Clio, el CR-V y el Fiat 500 la textura es nueva. Ni los autores ni las marcas tienen relación con MiCoche.
+El Clio está hecho para MiCoche y los demás son de Sketchfab, todos con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Los de Sketchfab están modificados: escalados, simplificados y con otros materiales; en el CR-V y el Fiat 500 la textura es nueva. Ni los autores ni las marcas tienen relación con MiCoche.
 
 | Coche | Años | Archivo | Original | Autor |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Todos son de Sketchfab, con licencia [CC BY 4.0](https://creativecommons.org/lic
 | Audi A4 Avant | 1994–2001 | [a4-b5-avant.glb](a4-b5-avant.glb) | [Audi A4 B5.5 Avant](https://sketchfab.com/3d-models/audi-a4-b55-avant-2f6aea1435bd4ad093146c019c8e0fb6) | Tomaso |
 | Audi A4 | 1994–2001 | [a4-b5.glb](a4-b5.glb) | [Audi A4 (B5)](https://sketchfab.com/3d-models/audi-a4-b5-b5861ddefcb8478b858b3150aa44cd7f) | Márcio Meireles |
 | Opel Astra | 2010–2015 | [astra-gtc.glb](astra-gtc.glb) | [OPEL Astra GTC 2012](https://sketchfab.com/3d-models/opel-astra-gtc-2012-d76ad5a0495443eda24a9052565ef9a8) | Comrade1280 |
-| Renault Clio | 1998–2012 | [clio-ii.glb](clio-ii.glb) | [1997 Renault Clio Mk.2](https://sketchfab.com/3d-models/1997-renault-clio-mk2-e3bbb96f7a61412086868ea3b136de2c) | Efe Metin |
+| Renault Clio | 1998–2012 | [clio-ii.glb](clio-ii.glb) | [Modelo propio](https://github.com/damagr/MiCoche) | MiCoche |
 | Toyota Corolla | 2013–2018 | [corolla-e180.glb](corolla-e180.glb) | [2014 Toyota Corolla E180 EU (with interior)](https://sketchfab.com/3d-models/2014-toyota-corolla-e180-eu-with-interior-36f95efb0585464cae43a25a3b3392e8) | Armored Wave |
 | Opel Corsa | 2006–2014 | [corsa-d.glb](corsa-d.glb) | [Opel Corsa](https://sketchfab.com/3d-models/opel-corsa-097c96ea47014f4bbcd56c8935a6f6a1) | Polywolf |
 | Dacia Duster | 2010–2017 | [duster-i.glb](duster-i.glb) | [2011 Dacia (Renault) Duster](https://sketchfab.com/3d-models/2011-dacia-renault-duster-30bc2e09de66426bb67be72c95fa2476) | razor24 |
@@ -40,7 +40,10 @@ Basta con subir el `.glb` y su entrada en `catalogo.json`; no hace falta publica
 - `coincide`: expresión regular que se busca en «marca modelo», en minúsculas y sin acentos.
 - `desde`, `hasta`: años en que se vendió. Sin `hasta`, se sigue vendiendo.
 - `tipo`: opcional, solo para esa carrocería (nombre de `VehicleType`).
+- `carroceria`: nombre de `VehicleType`; agrupa los modelos en la galería al editar el vehículo.
 - `ejes`: eje delantero, eje trasero, distancia del centro a la rueda, y alto y fondo de la base del parabrisas, en metros.
 - `sha256`: del archivo. Si cambia, la app lo vuelve a bajar.
+
+Su imagen para la galería va en `miniaturas/<id>.webp`, de 320 × 200.
 
 El modelo va en metros, con el morro hacia +Z y las piezas agrupadas con los nombres de `LOOK` en `app/src/main/assets/taller/index.html`.

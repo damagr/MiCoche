@@ -44,7 +44,7 @@ fun DataScreen(vm: CarViewModel, hasData: Boolean, onBack: () -> Unit) {
         SectionTitle("Créditos")
         Text(
             "Vehículos en 3D: " + (listOf("Generic passenger car pack, de Comrade1280", "125cc Naked Motorcycle, de drydoctoregg") +
-                models.map { "${it.title}, de ${it.author}" }).joinToString("; ") +
+                models.filter { it.author != "MiCoche" }.map { "${it.title}, de ${it.author}" }).joinToString("; ") +
                 ". En Sketchfab, con licencia CC BY 4.0; simplificados y con otros materiales. Enlaces en github.com/damagr/MiCoche/tree/main/modelos",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

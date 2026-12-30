@@ -50,10 +50,10 @@ fun ServiceList(
     val today = remember { LocalDate.now() }
     val next = remember(garage) { nextServices(garage, today).sortedByDescending { it.urgency } }
     val focus = when (selection?.first()) {
-        'd' -> garage.deadlines.find { "d${it.id}" == selection }?.let { CarPart.of(it.title) to it.urgency(today) }
-        'p' -> next.find { "p${it.plan.id}" == selection }?.let { CarPart.of(it.plan.type) to it.urgency }
+        'd' -> garage.deadlines.find { "d${it.id}" == selection }?.let { it.title to it.urgency(today) }
+        'p' -> next.find { "p${it.plan.id}" == selection }?.let { it.plan.type to it.urgency }
         's' -> garage.services.find { "s${it.id}" == selection }
-            ?.let { (CarPart.of(it.type) ?: CarPart.of(it.notes)) to null }
+            ?.let { (if (CarPart.of(it.type) != null) it.type else it.notes) to null }
         else -> null
     }
     val card: @Composable (String, Screen, @Composable (Boolean, @Composable () -> Unit, () -> Unit) -> Unit) -> Unit =
@@ -64,7 +64,7 @@ fun ServiceList(
 
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
         WorkshopView(
-            workshop, garage.vehicles.first(), focus?.first, focus?.second,
+            workshop, garage.vehicles.first(), focus?.first.orEmpty(), focus?.second,
             Modifier.fillMaxWidth().fillMaxHeight(0.38f),
         )
         LazyColumn(

@@ -37,10 +37,26 @@ class CatalogTest {
         assertNull(model("Audi", "A3", 2018, VehicleType.MOTORCYCLE))
     }
 
+    @Test fun seElige() {
+        val clio = Vehicle(1, "Coche", make = "Renault", model = "Clio", year = 2009)
+        assertEquals(listOf("clio-ii", "duster-i", "megane-ii"), (catalog.gallery(clio).map { it.id } + "duster-i").distinct().sorted())
+        assertEquals("clio-ii", catalog.gallery(clio).first().id)
+        assertEquals("megane-ii", catalog.shownFor(clio.copy(look = "megane-ii"))?.id)
+        assertNull(catalog.shownFor(clio.copy(look = "urbano")))
+        assertEquals("urbano", clio.copy(look = "urbano").generic())
+        assertEquals("clio-ii", catalog.shownFor(clio.copy(look = "ya-no-existe"))?.id)
+        // Sin marca, los de su tipo.
+        val suv = catalog.gallery(Vehicle(1, "Coche", type = VehicleType.SUV))
+        assertEquals(setOf("duster-i", "duster-ii", "tucson-iii", "cr-v-iv"), suv.map { it.id }.toSet())
+        assertTrue(catalog.gallery(Vehicle(1, "Moto", type = VehicleType.MOTORCYCLE)).isEmpty())
+    }
+
     @Test fun losArchivosSonLosDelCatalogo() {
         val files = folder.listFiles { file -> file.extension == "glb" }!!.map { it.nameWithoutExtension }.toSet()
         assertEquals(files, catalog.map { it.id }.toSet())
         for (model in catalog) assertEquals(model.id, model.sha256, sha256(File(folder, "${model.id}.glb").readBytes()))
+        for (model in catalog) assertTrue(model.id, File(folder, "miniaturas/${model.id}.webp").exists())
+        assertTrue(catalog.all { it.body in VehicleType.entries.map(VehicleType::name) })
         assertTrue(catalog.all { it.type == null || it.type in VehicleType.entries.map(VehicleType::name) })
     }
 }

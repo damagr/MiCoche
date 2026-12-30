@@ -33,7 +33,7 @@ class Workshop(private val context: Context) {
     private var call = ""
     private var web: WebView? = null
     private var ready = false
-    private val catalog = Catalog(context)
+    val catalog = Catalog(context)
 
     /** Vehículo buscado y su modelo del catálogo. */
     private var found by mutableStateOf<Pair<Vehicle, CatalogModel?>?>(null)
@@ -80,11 +80,14 @@ class Workshop(private val context: Context) {
         loadUrl(PAGE)
     }
 
-    fun show(vehicle: Vehicle, part: CarPart?, highlight: String) {
+    /** [work] es el mantenimiento que se señala, o vacío. */
+    fun show(vehicle: Vehicle, work: String, highlight: String) {
         val (searched, model) = found ?: return
         if (searched != vehicle) return // se está buscando
-        val file = model?.id ?: vehicle.type.file
-        val next = "show(${part?.let { "'$it'" }},'$highlight','${vehicle.color.hex}','$file',${model?.axes})"
+        val file = model?.id ?: vehicle.generic()
+        val part = CarPart.of(work)?.let { "'$it'" }
+        val end = CarEnd.of(work)?.let { "'$it'" }
+        val next = "show($part,'$highlight','${vehicle.color.hex}','$file',${model?.axes},$end)"
         if (next == call) return
         call = next
         if (ready) web?.evaluateJavascript(call, null)
@@ -107,7 +110,7 @@ fun rememberWorkshop(): Workshop {
 
 /** El color de la pieza dice su estado; lo ya hecho va en el color de la app. */
 @Composable
-fun WorkshopView(workshop: Workshop, vehicle: Vehicle, part: CarPart?, urgency: Urgency?, modifier: Modifier) {
+fun WorkshopView(workshop: Workshop, vehicle: Vehicle, work: String, urgency: Urgency?, modifier: Modifier) {
     val highlight = when (urgency) {
         Urgency.OK -> "#6fcf6a"
         Urgency.SOON -> "#ffb01f"
@@ -124,6 +127,6 @@ fun WorkshopView(workshop: Workshop, vehicle: Vehicle, part: CarPart?, urgency: 
         },
         modifier = modifier.semantics { contentDescription = "${vehicle.type.label} en 3D" },
         onRelease = { it.onPause() },
-        update = { workshop.show(vehicle, part, highlight) },
+        update = { workshop.show(vehicle, work, highlight) },
     )
 }
