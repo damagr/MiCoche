@@ -11,3 +11,6 @@ local.properties
 keystore.properties
 
 vehicle-1-local.csv
+
+# Modelos sin convertir, tal como se bajan de Sketchfab
+/modelos/originales/

@@ -1,0 +1,43 @@
+# Modelos del taller
+
+La app baja de aquí el modelo del coche del usuario, una sola vez, y lo guarda en el móvil. Si el coche no está, usa uno genérico de su tipo.
+
+Todos son de Sketchfab, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Están modificados: escalados, simplificados y con otros materiales; en el Clio y el Fiat 500 la textura es nueva. Ni los autores ni las marcas tienen relación con MiCoche.
+
+| Coche | Años | Archivo | Original | Autor |
+|---|---|---|---|---|
+| Peugeot 208 | 2019– | [208-ii.glb](208-ii.glb) | [peugeot 208 low poly](https://sketchfab.com/3d-models/peugeot-208-low-poly-1acd0a4c70ea47888040f0c2cda3f408) | muha692 |
+| Fiat 500 | 2007– | [500-iii.glb](500-iii.glb) | [2007 Fiat 500](https://sketchfab.com/3d-models/2007-fiat-500-a13a6310566447cb9f5c717768009dae) | ImperialBlue |
+| Audi A3 | 1996– | [a3.glb](a3.glb) | [Audi+s3](https://sketchfab.com/3d-models/audis3-5ea6336e06dd49f58639aa3c5d9f3aa3) | RADMATTER12 |
+| Audi A4 Avant | 1994–2001 | [a4-b5-avant.glb](a4-b5-avant.glb) | [Audi A4 B5.5 Avant](https://sketchfab.com/3d-models/audi-a4-b55-avant-2f6aea1435bd4ad093146c019c8e0fb6) | Tomaso |
+| Audi A4 | 1994–2001 | [a4-b5.glb](a4-b5.glb) | [Audi A4 (B5)](https://sketchfab.com/3d-models/audi-a4-b5-b5861ddefcb8478b858b3150aa44cd7f) | Márcio Meireles |
+| Opel Astra | 2010–2015 | [astra-gtc.glb](astra-gtc.glb) | [OPEL Astra GTC 2012](https://sketchfab.com/3d-models/opel-astra-gtc-2012-d76ad5a0495443eda24a9052565ef9a8) | Comrade1280 |
+| Renault Clio | 1998–2012 | [clio-ii.glb](clio-ii.glb) | [1997 Renault Clio Mk.2](https://sketchfab.com/3d-models/1997-renault-clio-mk2-e3bbb96f7a61412086868ea3b136de2c) | Efe Metin |
+| Toyota Corolla | 2013–2018 | [corolla-e180.glb](corolla-e180.glb) | [2014 Toyota Corolla E180 EU (with interior)](https://sketchfab.com/3d-models/2014-toyota-corolla-e180-eu-with-interior-36f95efb0585464cae43a25a3b3392e8) | Armored Wave |
+| Opel Corsa | 2006–2014 | [corsa-d.glb](corsa-d.glb) | [Opel Corsa](https://sketchfab.com/3d-models/opel-corsa-097c96ea47014f4bbcd56c8935a6f6a1) | Polywolf |
+| Dacia Duster | 2010–2017 | [duster-i.glb](duster-i.glb) | [2011 Dacia (Renault) Duster](https://sketchfab.com/3d-models/2011-dacia-renault-duster-30bc2e09de66426bb67be72c95fa2476) | razor24 |
+| Dacia Duster | 2018–2023 | [duster-ii.glb](duster-ii.glb) | [Dacia Duster Low Poly](https://sketchfab.com/3d-models/dacia-duster-low-poly-ea275644cd634593b6a97eacf0ede405) | Danut_Stanciu |
+| Skoda Fabia | 2007–2014 | [fabia-ii.glb](fabia-ii.glb) | [Skoda Fabia Mk.2](https://sketchfab.com/3d-models/skoda-fabia-mk2-e2e0be2c52994e3bb6cae225f3e7482d) | barking_dogo |
+| Volkswagen Golf | 1997–2003 | [golf-iv.glb](golf-iv.glb) | [Golf R32](https://sketchfab.com/3d-models/golf-r32-8171332b39be45e896a7fdf3c3e66354) | Nick Broad |
+| Renault Mégane | 2002–2008 | [megane-ii.glb](megane-ii.glb) | [Renault Megane 2](https://sketchfab.com/3d-models/renault-megane-2-3cb82a4bc95e4402b2cdb93421d24a35) | dramabridge |
+| Mini | 2006–2013 | [mini-r56.glb](mini-r56.glb) | [Mini Cooper S](https://sketchfab.com/3d-models/mini-cooper-s-b262744901a04cda823f17289d1a4847) | cenobyte |
+| Tesla Model 3 | 2017–2023 | [model-3.glb](model-3.glb) | [Tesla Model3](https://sketchfab.com/3d-models/tesla-model3-29421ceb7d2e4742bc33d105407eb8d5) | Aaditya1149 |
+| Skoda Octavia | 1996–2004 | [octavia-i.glb](octavia-i.glb) | [Skoda Octavia](https://sketchfab.com/3d-models/skoda-octavia-af57731baf6647f2a58364c1b3dbccba) | barking_dogo |
+| Skoda Octavia | 2020– | [octavia-iv.glb](octavia-iv.glb) | [low-poly Škoda Octavia RS 2020](https://sketchfab.com/3d-models/low-poly-skoda-octavia-rs-2020-d567807ce57e415ba9a1ffdf07e0cf5b) | D_U |
+| Volkswagen Passat | 1996–2005 | [passat-b5.glb](passat-b5.glb) | [Volkswagen Passat](https://sketchfab.com/3d-models/volkswagen-passat-480c0793f02b43d78b0d0c4a0eb6acb6) | I3D |
+| Volkswagen Passat | 2014–2023 | [passat-b8.glb](passat-b8.glb) | [low-poly Volkswagen Passat B8](https://sketchfab.com/3d-models/low-poly-volkswagen-passat-b8-de203c04b4da40c8beb9a460ffe3eb7e) | D.U. |
+| BMW Serie 3 | 1998–2004 | [serie3-e46.glb](serie3-e46.glb) | [Low Poly Car - BMW E46 1998](https://sketchfab.com/3d-models/low-poly-car-bmw-e46-1998-d9bfd8126e754164b48ded833c017bbf) | ROH3D |
+| BMW Serie 3 | 2005–2011 | [serie3-e90.glb](serie3-e90.glb) | [BMW 320i E90 Low Polly](https://sketchfab.com/3d-models/bmw-320i-e90-low-polly-28f0bc2f0083417a8e521150529034d6) | rifdanzz |
+| Hyundai Tucson | 2015–2020 | [tucson-iii.glb](tucson-iii.glb) | [2015 Hyundai Tucson](https://sketchfab.com/3d-models/2015-hyundai-tucson-7674a3bd168a451daf73fc0a33d39589) | razor24 |
+
+## Añadir un coche
+
+Basta con subir el `.glb` y su entrada en `catalogo.json`; no hace falta publicar otra versión de la app.
+
+- `coincide`: expresión regular que se busca en «marca modelo», en minúsculas y sin acentos.
+- `desde`, `hasta`: años en que se vendió. Sin `hasta`, se sigue vendiendo.
+- `tipo`: opcional, solo para esa carrocería (nombre de `VehicleType`).
+- `ejes`: eje delantero, eje trasero, distancia del centro a la rueda, y alto y fondo de la base del parabrisas, en metros.
+- `sha256`: del archivo. Si cambia, la app lo vuelve a bajar.
+
+El modelo va en metros, con el morro hacia +Z y las piezas agrupadas con los nombres de `LOOK` en `app/src/main/assets/taller/index.html`.
