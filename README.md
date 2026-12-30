@@ -5,12 +5,14 @@ guardan solo en el móvil.
 
 - **Repostajes** con consumo de lleno a lleno. Se pueden rellenar con fotos del surtidor o del tique y del cuadro.
 - **Importación de Fuelio** desde su copia CSV (km y litros).
-- **Taller en 3D**: al tocar un mantenimiento, el vehículo gira y señala la parte de la que se trata. Hay moto y diez tipos de coche, y
-  [modelos propios](modelos/README.md) de los coches más comunes, que se bajan de este repositorio la primera vez.
-- **Mantenimiento** por km o por meses, y avisos de ITV, seguro e impuesto.
-- **Estadísticas** de consumo, precio y gasto.
+- **Taller en 3D**: al tocar un mantenimiento, el vehículo gira y señala la parte de la que se trata. Hay moto y diez
+  tipos de coche. Si el tuyo está entre los [26 con modelo propio](modelos/README.md), basta con poner marca y modelo: se
+  baja de este repositorio la primera vez y se queda en el móvil.
+- **Mantenimiento** por km o por meses, y avisos de ITV, seguro e impuesto, también con pagos fraccionados. Neumáticos y
+  pastillas, por ejes o todos a la vez.
+- **Estadísticas** de consumo, precio y gasto, por año.
 - **Dónde he aparcado**, con vuelta al coche en la app de mapas.
-- **Gasolineras baratas** con los precios del Ministerio.
+- **Gasolineras baratas** con los precios del Ministerio, y tus favoritas.
 - **Lectura de facturas** de taller, en foto o PDF, para rellenar el mantenimiento.
 - **Imágenes** en el historial de mantenimiento: facturas, piezas…
 - **Copia de seguridad** en un archivo, con las imágenes.

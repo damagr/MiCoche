@@ -1,8 +1,8 @@
 # Modelos del taller
 
-La app baja de aquí el modelo del coche del usuario, una sola vez, y lo guarda en el móvil. Si el coche no está, usa uno genérico de su tipo.
+La app baja de aquí el modelo del coche del usuario, una sola vez, y lo guarda en el móvil. Lo elige por marca y modelo; el año es opcional y sirve para acertar con la generación. Si el coche no está, usa uno genérico de su tipo.
 
-Todos son de Sketchfab, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Están modificados: escalados, simplificados, con otros materiales y sin matrículas; en el Clio, el CR-V y el Fiat 500 la textura es nueva. Ni los autores ni las marcas tienen relación con MiCoche.
+Todos son de Sketchfab, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Están modificados: escalados, simplificados y con otros materiales; en el Clio, el CR-V y el Fiat 500 la textura es nueva. Ni los autores ni las marcas tienen relación con MiCoche.
 
 | Coche | Años | Archivo | Original | Autor |
 |---|---|---|---|---|
