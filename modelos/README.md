@@ -2,7 +2,7 @@
 
 La app baja de aquí el modelo del coche del usuario, una sola vez, y lo guarda en el móvil. Lo elige por marca y modelo; el año es opcional y sirve para acertar con la generación. Si el coche no está, usa uno genérico de su tipo.
 
-El Clio, el Fiat 500, el 208 y el CR-V están hechos para MiCoche y los demás son de Sketchfab, todos con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Los de Sketchfab están modificados: escalados, simplificados y con otros materiales. Ni los autores ni las marcas tienen relación con MiCoche.
+El Clio, el Fiat 500, el 208, el CR-V y el Mondeo están hechos para MiCoche y los demás son de Sketchfab, todos con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Los de Sketchfab están modificados: escalados, simplificados y con otros materiales. Ni los autores ni las marcas tienen relación con MiCoche.
 
 | Coche | Años | Archivo | Original | Autor |
 |---|---|---|---|---|
@@ -18,6 +18,7 @@ El Clio, el Fiat 500, el 208 y el CR-V están hechos para MiCoche y los demás s
 | Dacia Duster | 2010–2017 | [duster-i.glb](duster-i.glb) | [2011 Dacia (Renault) Duster](https://sketchfab.com/3d-models/2011-dacia-renault-duster-30bc2e09de66426bb67be72c95fa2476) | razor24 |
 | Dacia Duster | 2018–2023 | [duster-ii.glb](duster-ii.glb) | [Dacia Duster Low Poly](https://sketchfab.com/3d-models/dacia-duster-low-poly-ea275644cd634593b6a97eacf0ede405) | Danut_Stanciu |
 | Skoda Fabia | 2007–2014 | [fabia-ii.glb](fabia-ii.glb) | [Skoda Fabia Mk.2](https://sketchfab.com/3d-models/skoda-fabia-mk2-e2e0be2c52994e3bb6cae225f3e7482d) | barking_dogo |
+| Ford Mondeo | 2000–2007 | [mondeo-iii.glb](mondeo-iii.glb) | [Modelo propio](https://github.com/damagr/MiCoche) | MiCoche |
 | Volkswagen Golf | 1997–2003 | [golf-iv.glb](golf-iv.glb) | [Golf R32](https://sketchfab.com/3d-models/golf-r32-8171332b39be45e896a7fdf3c3e66354) | Nick Broad |
 | Renault Mégane | 2002–2008 | [megane-ii.glb](megane-ii.glb) | [Renault Megane 2](https://sketchfab.com/3d-models/renault-megane-2-3cb82a4bc95e4402b2cdb93421d24a35) | dramabridge |
 | Mini | 2006–2013 | [mini-r56.glb](mini-r56.glb) | [Mini Cooper S](https://sketchfab.com/3d-models/mini-cooper-s-b262744901a04cda823f17289d1a4847) | cenobyte |
