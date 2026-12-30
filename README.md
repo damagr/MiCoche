@@ -17,6 +17,12 @@ guardan solo en el móvil.
 - **Imágenes** en el historial de mantenimiento: facturas, piezas…
 - **Copia de seguridad** en un archivo, con las imágenes.
 
+## ¿No está tu coche?
+
+[Pídelo en una issue](https://github.com/damagr/MiCoche/issues/new?template=pedir-coche.yml) con el enlace a un modelo de Sketchfab que nos sirva: descargable, con licencia CC BY o CC0,
+hecho por quien lo publica y no sacado de un juego. [Aquí están los requisitos completos](modelos/README.md#pedir-un-coche).
+Mientras tanto, la app usa uno genérico de su tipo.
+
 ## Compilar
 
 Requiere JDK 21 y el SDK de Android 37. Funciona desde Android 8.0.

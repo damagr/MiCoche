@@ -13,7 +13,8 @@ import java.security.MessageDigest
 import java.text.Normalizer
 
 private const val CATALOG_URL = "https://raw.githubusercontent.com/damagr/MiCoche/main/modelos/"
-private const val CATALOG_AGE_MS = 24 * 60 * 60 * 1000L
+// Es un archivo pequeño: se mira a menudo para que un coche recién añadido salga enseguida.
+private const val CATALOG_AGE_MS = 5 * 60 * 1000L
 
 private val json = Json { ignoreUnknownKeys = true }
 

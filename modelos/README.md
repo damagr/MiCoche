@@ -34,6 +34,15 @@ El Clio, el Fiat 500, el 208, el CR-V y el Mondeo están hechos para MiCoche y l
 | Honda Jazz | 2001–2008 | [jazz-i.glb](jazz-i.glb) | [2006 Honda Fit  GD3](https://sketchfab.com/3d-models/2006-honda-fit-gd3-045b9221007747ae87e459710f5287ff) | kusuma844 |
 | Hyundai Tucson | 2015–2020 | [tucson-iii.glb](tucson-iii.glb) | [2015 Hyundai Tucson](https://sketchfab.com/3d-models/2015-hyundai-tucson-7674a3bd168a451daf73fc0a33d39589) | razor24 |
 
+## Pedir un coche
+
+Si el tuyo no está, [abre una petición](https://github.com/damagr/MiCoche/issues/new?template=pedir-coche.yml) con el enlace a un modelo de [Sketchfab](https://sketchfab.com/search?type=models) que cumpla lo mismo que pedimos a los demás:
+
+- Se puede descargar gratis y su licencia es CC BY o CC0. No valen las que llevan NonCommercial, NoDerivatives o ShareAlike, ni «Free Standard».
+- Lo ha hecho quien lo publica: no sale de un juego ni de un mod, ni es una copia del modelo de otra persona.
+- No lleva fotos ajenas pegadas como textura.
+- Es la misma generación que el coche que se pide.
+
 ## Añadir un coche
 
 Basta con subir el `.glb` y su entrada en `catalogo.json`; no hace falta publicar otra versión de la app.

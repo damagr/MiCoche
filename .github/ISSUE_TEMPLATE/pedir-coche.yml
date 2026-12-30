@@ -1,0 +1,41 @@
+name: Pedir un coche para el taller
+description: Tu coche no está entre los modelos en 3D
+title: "Coche: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Mira antes si ya está en [la lista](https://github.com/damagr/MiCoche/blob/main/modelos/README.md).
+        Esto es público: no pongas la matrícula ni otros datos personales.
+  - type: input
+    id: coche
+    attributes:
+      label: Marca, modelo y año
+      placeholder: Ford Mondeo, 2004
+    validations:
+      required: true
+  - type: input
+    id: carroceria
+    attributes:
+      label: Carrocería
+      placeholder: 5 puertas, berlina, familiar…
+  - type: input
+    id: modelo
+    attributes:
+      label: Enlace al modelo en Sketchfab
+      placeholder: https://sketchfab.com/3d-models/…
+    validations:
+      required: true
+  - type: checkboxes
+    id: filtros
+    attributes:
+      label: El modelo cumple todo esto
+      options:
+        - label: Se puede descargar gratis y su licencia es CC BY (Attribution) o CC0. No valen las que llevan NonCommercial, NoDerivatives o ShareAlike, ni «Free Standard».
+          required: true
+        - label: Lo ha hecho quien lo publica. No sale de un juego ni de un mod, ni es una copia del modelo de otra persona.
+          required: true
+        - label: No lleva fotos ajenas pegadas como textura, hasta donde se puede ver.
+          required: true
+        - label: Es la misma generación que el coche que pido.
+          required: true

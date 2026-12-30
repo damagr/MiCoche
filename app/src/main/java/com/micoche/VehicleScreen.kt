@@ -1,7 +1,9 @@
 package com.micoche
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +103,9 @@ fun VehicleForm(vehicle: Vehicle?, currentKm: Int?, workshop: Workshop, onBack: 
     }
 }
 
+/** Formulario para pedir un modelo, con los requisitos que debe cumplir. */
+private const val REQUEST_CAR_URL = "https://github.com/damagr/MiCoche/issues/new?template=pedir-coche.yml"
+
 /** Cómo se verá en el taller y los modelos entre los que elegir. */
 @Composable
 private fun LookPicker(workshop: Workshop, vehicle: Vehicle, onPick: (String?) -> Unit) {
@@ -109,7 +115,10 @@ private fun LookPicker(workshop: Workshop, vehicle: Vehicle, onPick: (String?) -
         delay(400)
         value = vehicle
     }
-    val models by produceState(emptyList<CatalogModel>()) { value = workshop.catalog.models() }
+    val models by produceState(emptyList<CatalogModel>()) {
+        value = withContext(Dispatchers.IO) { workshop.catalog.saved() }
+        value = workshop.catalog.models()
+    }
     val matching = models.match(vehicle)?.id ?: vehicle.type.file
     val shown = models.shownFor(vehicle)?.id ?: vehicle.generic()
     val pick = { key: String -> onPick(key.takeIf { it != matching }) }
@@ -133,6 +142,9 @@ private fun LookPicker(workshop: Workshop, vehicle: Vehicle, onPick: (String?) -
             LookCard(image, vehicle.type.label, "sin marca", shown == vehicle.type.file) { pick(vehicle.type.file) }
         }
     }
+    TextButton({
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(REQUEST_CAR_URL))) }
+    }) { Text("¿No está tu coche? Pídelo en GitHub") }
 }
 
 @Composable
