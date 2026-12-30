@@ -66,6 +66,25 @@ class InvoiceParserTest {
         assertEquals(listOf("Aceite y filtro", "Neumáticos delanteros"), parseInvoice(rows, today).types)
     }
 
+    @Test fun variosTrabajosYLoDesconocido() {
+        val invoice = parseInvoice(
+            listOf(
+                "D100 DISCOS DELANTEROS 2 45,00 90,00", "EMBRAGUE COMPLETO 1 300,00", "ALINEAR DIRECCION 40,00", "ACEITE CAJA 75W90 2 15,00 30,00",
+                "FILTRO AIRE ACONDICIONADO 12,00", "CORREA ALTERNADOR 25,00", "(*) 016488 JUNTA TÓRICA 1 3,03 3,03", "A-22 Soporte motor 1 50,00",
+                "MANO DE OBRA 3 60,00 180,00", "NFU CATEGORIA-N2 2 1,80 3,60", "Base imponible 700,00", "TOTAL 847,00", "LAVADO SIN CARGO 6,00",
+            ),
+            today,
+        )
+        assertEquals(
+            listOf(
+                "Filtro de habitáculo", "Discos de freno delanteros", "Correa auxiliar", "Embrague", "Aceite de la caja de cambios",
+                "Alineación y equilibrado",
+            ),
+            invoice.types,
+        )
+        assertEquals(listOf("Junta tórica", "Soporte motor"), invoice.unknown)
+    }
+
     @Test fun sinDatos() {
         val invoice = parseInvoice(listOf("Hola", "Neumáticos S.L.", "12/12/2027"), today)
         assertTrue(invoice.isEmpty)

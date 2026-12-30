@@ -14,6 +14,8 @@ data class Invoice(
     val km: Int?,
     val types: List<String>,
     val shop: String,
+    /** Líneas cobradas que no se sabe qué son. */
+    val unknown: List<String> = emptyList(),
 ) {
     val isEmpty get() = cents == null && km == null && types.isEmpty()
 }
@@ -39,25 +41,49 @@ private val REAR = words("traser|tras\\.")
 
 /** Tipos de la app y las palabras con las que aparecen en una factura. */
 private val WORK = listOf(
-    "Aceite y filtro" to words("filtro (?:de |del )?aceite|cambio (?:de )?aceite|aceite (?:de )?motor|[\\do]{1,2}w-?\\d{2}\\b"),
-    "Filtro de aire" to words("filtro (?:de |del )?aire"),
-    "Filtro de habitáculo" to words("(?:filtro|elemento) (?:de |del )?(?:habitaculo|polen|cabina|antipolen)|antipolen"),
+    "Aceite y filtro" to words("filtro (?:de |del )?aceite|cambio (?:de )?aceite(?! (?:de )?(?:la )?caja)|aceite (?:de )?motor|(?![78][05]w)[\\do]{1,2}w-?\\d{2}\\b"),
+    "Filtro de aire" to words("filtro (?:de |del )?aire(?! acond)"),
+    "Filtro de combustible" to words("filtro (?:de |del )?(?:combustible|carburante|gasoil|gasoleo|gasolina)"),
+    "Filtro de habitáculo" to words("(?:filtro|elemento) (?:de |del )?(?:habitaculo|polen|cabina|antipolen|aire acond)|antipolen"),
     "Bujías" to words("bujia"),
     "Líquido de frenos" to words("liquido (?:de )?frenos?|dot ?[45]"),
     "Pastillas de freno" to words("pastillas?"),
+    "Discos de freno" to words("discos?\\b(?! (?:de )?embrague)"),
     "Neumáticos" to words("neumaticos?|cubiertas?\\b|\\d{3}/\\d{2} ?z?r ?\\d{2}"),
     "Suspensión" to words("amortiguador|suspension"),
     "Batería" to words("bateria"),
     "Correa de distribución" to words("(?:correa|kit|juego) (?:de )?distribucion"),
     "Cadena" to words("cadena"),
+    "Correa auxiliar" to words("correa (?:de |del )?(?:auxiliar|accesorios|servicio|alternador|poly)"),
+    "Bomba de agua" to words("bomba (?:de |del )?agua"),
+    "Refrigerante" to words("(?<!gas )refrigerante|anticongelante|liquido (?:de )?refrigeracion"),
+    "Embrague" to words("embrague|bimasa"),
+    "Aceite de la caja de cambios" to words("aceite (?:de )?(?:la )?caja|valvulina"),
+    "Alternador" to words("(?<!correa )(?<!correa de )(?<!correa del )alternador"),
+    "Motor de arranque" to words("motor (?:de )?arranque"),
+    "Escape" to words("escape\\b|silenciador|silencioso|catalizador"),
+    "Aire acondicionado" to words(
+        "(?<!filtro )(?<!filtro de )(?<!filtro del )aire acond|climatizador|gas refrigerante|carga (?:de )?(?:gas|a/?a)\\b|r-?1234|r-?134",
+    ),
+    "Dirección" to words("rotula|cremallera|direccion asistida"),
+    "Rodamientos" to words("rodamiento"),
+    "Alineación y equilibrado" to words("alinea|equilibra|paralelo"),
+    "Pinchazo" to words("pinchazo"),
+    "Parabrisas" to words("(?<!escobilla )(?<!escobillas )(?<!liquido )parabrisas"),
+    "Chapa y pintura" to words("chapa\\b|pintura|pintar"),
     "Limpiaparabrisas" to words("limpiaparabrisas|escobilla"),
     "Faros y luces" to words("lampara|bombilla|faros?\\b"),
 )
 private val BY_AXLE = mapOf(
     "Neumáticos" to ("Neumáticos delanteros" to "Neumáticos traseros"),
     "Pastillas de freno" to ("Pastillas de freno delanteras" to "Pastillas de freno traseras"),
+    "Discos de freno" to ("Discos de freno delanteros" to "Discos de freno traseros"),
 )
 private val CHECK = words("mantenimiento|revision")
+private val NOT_WORK = words(
+    "total|subtotal|suma|importe|base|i\\.?v\\.?a|descuento|dto|pago|pagad|cuenta|vencimiento|mano de obra|recambios|materiales|" +
+        "tasa|ecotasa|reciclaje|residuos|nfu|categoria|lavado|fecha|factura|contado|tarjeta|efectivo|entregado|km",
+)
 
 fun parseInvoice(lines: List<String>, today: LocalDate): Invoice {
     val rows = lines.map { it.plain() }
@@ -68,11 +94,22 @@ fun parseInvoice(lines: List<String>, today: LocalDate): Invoice {
     val dates = rows.mapNotNull { row -> findDate(row)?.takeIf { it <= today }?.let { row to it } }
     val date = dates.firstOrNull { (row, _) -> INVOICE_DATE in row && OTHER_DATE !in row } ?: dates.firstOrNull()
     // Las líneas con importe son lo que se ha cobrado; el nombre del taller o la letra pequeña no cuentan.
-    val charged = rows.filterIndexed { i, row -> amounts[i].isNotEmpty() && FREE !in row }
+    val charged = rows.indices.filter { amounts[it].isNotEmpty() && FREE !in rows[it] }
     return Invoice(
-        total, sure != null, date?.second, rows.firstNotNullOfOrNull(::findKm), findWork(charged),
+        total, sure != null, date?.second, rows.firstNotNullOfOrNull(::findKm), findWork(charged.map { rows[it] }),
         lines.firstNotNullOfOrNull { COMPANY.find(it)?.groupValues?.get(1) }.orEmpty().trim(),
+        charged.filter { i -> CHECK !in rows[i] && NOT_WORK !in rows[i] && WORK.none { (_, pattern) -> pattern in rows[i] } }
+            .mapNotNull { concept(lines[it]) }.distinct().take(MAX_UNKNOWN),
     )
+}
+
+private const val MAX_UNKNOWN = 8
+
+/** La descripción de una línea, sin la referencia de delante ni la cantidad y los importes de detrás. */
+private fun concept(line: String): String? {
+    val words = line.substring(0, AMOUNT.find(line)?.range?.first ?: line.length).split(' ', '|').filter { it.any(Char::isLetterOrDigit) }
+    val text = words.dropWhile { it.any(Char::isDigit) }.dropLastWhile { word -> word.none(Char::isLetter) }.joinToString(" ")
+    return text.takeIf { it.count(Char::isLetter) >= 4 }?.take(40)?.trim()?.lowercase()?.replaceFirstChar(Char::uppercase)
 }
 
 private operator fun Regex.contains(text: String) = containsMatchIn(text)

@@ -67,6 +67,18 @@ class StatsTest {
         assertEquals(listOf(6000, 15000), years.map { it.cents })
     }
 
+    @Test fun gastoPorClase() {
+        val day = LocalDate.of(2026, 2, 1)
+        val garage = Garage(
+            refuels = listOf(refuel("2026-01-01", 1000, 40)),
+            services = listOf(Service(1, 1, "Aceite y filtro", day, 1500, 9000), Service(2, 1, "Seguro", day, 1500, 20000)),
+        )
+        assertEquals(
+            mapOf(SpendKind.FUEL to 6000, SpendKind.SERVICE to 9000, SpendKind.FEES to 20000),
+            expenses(garage, day).groupBy { it.kind }.mapValues { (_, list) -> list.sumOf { it.cents } },
+        )
+    }
+
     @Test fun marcasDelEje() {
         assertEquals(listOf(5.0, 6.0, 7.0, 8.0), niceTicks(5.47, 7.61))
         assertEquals(listOf(0.0, 50.0, 100.0, 150.0), niceTicks(0.0, 140.0))

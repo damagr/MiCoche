@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -81,6 +83,13 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
             Tile("Distancia al mes", kmPerMonth(refuels)?.let { number(it.toDouble(), 0) }, "km", Modifier.weight(1f))
         }
 
+        val all = remember(garage) { expenses(garage, today) }
+        val spent = remember(garage, period) {
+            val chosenOnes = all.filter { inPeriod(it.date) }
+            SpendKind.entries.map { kind -> kind to chosenOnes.filter { it.kind == kind }.sumOf { it.cents } }
+        }
+        SpendPanel(spent)
+
         fun axis(date: LocalDate) = if (period != ALL) date.format(MONTH_SHORT) else date.year.toString()
         if (consumption.size > 1) {
             ChartCard(
@@ -96,18 +105,22 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
                 bars = false, format = { number(it, 3) + " €/L" }, axis = { number(it, 2) },
             )
         }
-        val spend = if (period != ALL) {
-            spendByMonth(expenses(garage, today), if (year != null) LocalDate.of(year.year, 12, 1) else today).mapIndexed { i, (month, cents) ->
+        fun spend(expenses: List<Expense>) = if (period != ALL) {
+            spendByMonth(expenses, if (year != null) LocalDate.of(year.year, 12, 1) else today).mapIndexed { i, (month, cents) ->
                 ChartPoint(i.toDouble(), cents / 100.0, month.format(MONTH), month.format(MONTH_LETTER).uppercase())
             }
         } else {
-            years.mapIndexed { i, it -> ChartPoint(i.toDouble(), it.cents / 100.0, it.year.toString(), it.year.toString()) }
+            years.mapIndexed { i, it ->
+                val cents = expenses.filter { expense -> expense.date.year == it.year }.sumOf { expense -> expense.cents }
+                ChartPoint(i.toDouble(), cents / 100.0, it.year.toString(), it.year.toString())
+            }
         }
-        if (spend.any { it.value > 0 }) {
-            ChartCard(
-                if (period != ALL) "Gasto por mes" else "Gasto por año", spend,
-                bars = true, format = { number(it, 2) + " €" }, axis = { number(it, 0) },
-            )
+        val each = if (period != ALL) "por mes" else "por año"
+        listOf("Gasto total" to all, "Mantenimiento" to all.filter { it.kind == SpendKind.SERVICE }).forEach { (title, expenses) ->
+            val points = spend(expenses)
+            if (points.any { it.value > 0 }) {
+                ChartCard("$title $each", points, bars = true, format = { number(it, 2) + " €" }, axis = { number(it, 0) })
+            }
         }
 
         SectionTitle("Resumen por años")
@@ -125,6 +138,34 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** En qué se ha ido el dinero del periodo. */
+@Composable
+private fun SpendPanel(spent: List<Pair<SpendKind, Int>>) {
+    val total = spent.sumOf { it.second }
+    if (total == 0) return
+    Panel(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("En qué se va", style = MaterialTheme.typography.titleMedium)
+            spent.forEach { (kind, cents) ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row {
+                        Text(kind.label, Modifier.weight(1f))
+                        Text(euros(cents))
+                    }
+                    LinearProgressIndicator(
+                        { cents / total.toFloat() }, Modifier.fillMaxWidth().clearAndSetSemantics {}, gapSize = 0.dp, drawStopIndicator = {},
+                    )
+                }
+            }
+            HorizontalDivider()
+            Row {
+                Text("Total", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(euros(total), style = MaterialTheme.typography.titleMedium)
+            }
+        }
     }
 }
 

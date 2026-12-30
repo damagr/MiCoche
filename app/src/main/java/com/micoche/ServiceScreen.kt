@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,9 +38,12 @@ import java.time.LocalDate
 
 private val SERVICE_TYPES = listOf(
     "Aceite y filtro", "Filtro de aire", "Filtro de habitáculo", "Bujías", "Líquido de frenos", "Pastillas de freno",
-    "Pastillas de freno delanteras", "Pastillas de freno traseras", "Neumáticos", "Neumáticos delanteros", "Neumáticos traseros",
-    "Suspensión", "Batería", "Correa de distribución", "Cadena", "Limpiaparabrisas", "Faros y luces", "Revisión general",
-    "Reparación",
+    "Pastillas de freno delanteras", "Pastillas de freno traseras",
+    "Discos de freno", "Discos de freno delanteros", "Discos de freno traseros", "Neumáticos", "Neumáticos delanteros", "Neumáticos traseros",
+    "Suspensión", "Batería", "Correa de distribución", "Cadena", "Limpiaparabrisas", "Faros y luces",
+    "Filtro de combustible", "Refrigerante", "Correa auxiliar", "Bomba de agua", "Embrague", "Aceite de la caja de cambios", "Alternador",
+    "Motor de arranque", "Escape", "Aire acondicionado", "Dirección", "Rodamientos", "Alineación y equilibrado", "Pinchazo", "Parabrisas",
+    "Chapa y pintura", "Revisión general", "Reparación",
 )
 private const val OTHER = "Otro…"
 
@@ -194,8 +198,8 @@ private fun NestedService(service: Service, selected: Boolean, onEdit: () -> Uni
 }
 
 @Composable
-private fun TypePicker(type: String, used: List<String>, onChange: (String) -> Unit) {
-    val known = remember(used) { (SERVICE_TYPES + used).distinct() }
+private fun TypePicker(type: String, used: List<String>, except: List<String> = emptyList(), onChange: (String) -> Unit) {
+    val known = remember(used, except) { (SERVICE_TYPES + used).distinct() - except.toSet() }
     var custom by rememberSaveable { mutableStateOf(false) }
     Choice("Tipo", if (custom) OTHER else type, known + OTHER, { it }) {
         custom = it == OTHER
@@ -219,6 +223,9 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
     // Lo demás que trae la factura, y lo que de ello se va a apuntar.
     var others by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var also by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var unknown by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val toggle = { work: String -> also = if (work in also) also - work else also + work }
     val kmValue = km.toIntOrNull()
     val cents = if (cost.isBlank()) 0 else parseScaled(cost, 2)
 
@@ -250,6 +257,7 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
                     invoice.types.firstOrNull()?.let { type = it }
                     others = invoice.types.drop(1)
                     also = others
+                    unknown = invoice.unknown
                     invoice.date?.let { date = it }
                     // Si no trae los km, los que tendría el coche ese día.
                     (invoice.km ?: invoice.date?.let { estimatedKm(garage, it) })?.let { km = it.toString() }
@@ -269,11 +277,23 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
         }
         TypePicker(type, garage.types()) { type = it }
         if (others.isNotEmpty()) {
-            Text("La factura también trae esto. Lo marcado se apunta dentro del mismo registro:")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                others.forEach {
-                    FilterChip(it in also, { also = if (it in also) also - it else also + it }, { Text(it) })
+            Text("En la misma factura. Lo marcado se apunta dentro de este registro:")
+            WorkChips(others, also, toggle)
+        }
+        if (unknown.isNotEmpty()) {
+            Text("No sé qué es esto. Toca lo que quieras apuntar:")
+            WorkChips(unknown, also, toggle)
+        }
+        if (nested.isNotEmpty()) Text("Ya incluye: ${nested.joinToString { it.type }}.")
+        if (service?.parentId == null) TextButton({ adding = true }) { Text("Añadir otro trabajo") }
+        if (adding) {
+            val present = also + type + nested.map { it.type }
+            AddWork(garage.types(), present, { adding = false }) {
+                if (it !in present) {
+                    if (it !in others + unknown) others = others + it
+                    also = also + it
                 }
+                adding = false
             }
         }
         DateField("Fecha", date) { date = it }
@@ -282,6 +302,24 @@ fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (
         Field("Notas", notes, { notes = it }, support = "Taller, pieza cambiada, garantía…")
         PhotoPicker(photos, { copying = it }) { photos = it }
     }
+}
+
+@Composable
+private fun WorkChips(works: List<String>, chosen: List<String>, onToggle: (String) -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        works.forEach { FilterChip(it in chosen, { onToggle(it) }, { Text(it) }) }
+    }
+
+@Composable
+private fun AddWork(used: List<String>, present: List<String>, onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+    var type by rememberSaveable { mutableStateOf(SERVICE_TYPES.first { it !in present }) }
+    AlertDialog(
+        onDismiss,
+        { TextButton({ onAdd(type.trim()) }, enabled = type.isNotBlank()) { Text("Añadir") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
+        title = { Text("Otro trabajo de la factura") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { TypePicker(type, used, present) { type = it } } },
+    )
 }
 
 @Composable

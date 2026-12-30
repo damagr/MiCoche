@@ -40,14 +40,23 @@ fun averagePrice(refuels: List<Refuel>): Int? {
     return if (ml == 0L) null else (refuels.sumOf { it.cents.toLong() } * 10_000 / ml).toInt()
 }
 
-data class Expense(val date: LocalDate, val cents: Int)
+enum class SpendKind(val label: String) { FUEL("Combustible"), SERVICE("Mantenimiento"), FEES("Seguro, ITV e impuestos") }
+
+data class Expense(val date: LocalDate, val cents: Int, val kind: SpendKind = SpendKind.SERVICE)
+
+private val FEES = Regex("\\b(?:seguro|itv|impuesto|ivtm)\\b", RegexOption.IGNORE_CASE)
+
+/** Los vencimientos renovados están en el historial, con el nombre del vencimiento. */
+private fun kindOf(service: Service, garage: Garage) =
+    if (FEES.containsMatchIn(service.type) || garage.deadlines.any { it.title == service.type }) SpendKind.FEES else SpendKind.SERVICE
 
 /** Pagos de vencimientos que ya han llegado. Al renovar pasan al historial. */
 private fun paid(garage: Garage, today: LocalDate) =
-    garage.deadlines.flatMap { it.payments }.filter { it.date <= today }.map { Expense(it.date, it.cents) }
+    garage.deadlines.flatMap { it.payments }.filter { it.date <= today }.map { Expense(it.date, it.cents, SpendKind.FEES) }
 
 fun expenses(garage: Garage, today: LocalDate) =
-    garage.refuels.map { Expense(it.date, it.cents) } + garage.services.map { Expense(it.date, it.cents) } + paid(garage, today)
+    garage.refuels.map { Expense(it.date, it.cents, SpendKind.FUEL) } +
+        garage.services.map { Expense(it.date, it.cents, kindOf(it, garage)) } + paid(garage, today)
 
 /** Gasto de los últimos [count] meses, incluidos los meses sin gastos. */
 fun spendByMonth(expenses: List<Expense>, today: LocalDate, count: Int = 12): List<Pair<YearMonth, Int>> {

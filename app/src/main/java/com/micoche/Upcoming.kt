@@ -11,7 +11,7 @@ enum class CarPart(words: String) {
     BRAKES("freno|pastilla|disco"),
     TYRES("neum[aá]tico|rueda|pinchazo|equilibrado"),
     AXLES("suspensi[oó]n|amortiguador|eje\\b|ejes\\b|alineaci[oó]n|alineado|direcci[oó]n"),
-    ENGINE("motor|aceite|filtro|buj[ií]a|bater[ií]a|correa|cadena|embrague|refrigerante|anticongelante|inyector|turbo"),
+    ENGINE("motor|aceite|filtro|buj[ií]a|bater[ií]a|correa|cadena|embrague|refrigerante|anticongelante|inyector|turbo|alternador|bomba"),
     ;
 
     private val pattern = Regex("\\b(?:$words)", RegexOption.IGNORE_CASE)
