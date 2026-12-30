@@ -4,12 +4,14 @@ import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import android.net.Uri
+import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,6 +20,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.json.JSONException
 import java.io.IOException
 import java.time.LocalDate
@@ -25,21 +29,27 @@ import java.time.LocalDateTime
 
 private const val NO_LOCATION = "No se ha podido obtener la ubicación. Comprueba que está activada en el móvil."
 
+/** Lo que estaba abierto al cerrar Android la app. */
+private const val OPEN = "open"
+
 enum class Tab { HOME, REFUELS, SERVICES, STATS, STATIONS }
 
+/** Se guarda en texto para volver al mismo formulario si Android cierra la app, por ejemplo mientras se hace una foto. */
+@Serializable
 sealed interface Screen {
-    data object Tabs : Screen
+    @Serializable data object Tabs : Screen
     /** null para uno nuevo. */
-    data class EditVehicle(val vehicle: Vehicle?) : Screen
-    data class EditRefuel(val refuel: Refuel?, val draft: RefuelDraft? = null, val camera: Boolean = false) : Screen
-    data class EditService(val service: Service?) : Screen
-    data class EditPlan(val plan: ServicePlan?) : Screen
-    data class EditDeadline(val deadline: Deadline?) : Screen
-    data object Data : Screen
-    data class ImportFuelio(val export: FuelioExport) : Screen
+    @Serializable data class EditVehicle(val vehicle: Vehicle?) : Screen
+    @Serializable data class EditRefuel(val refuel: Refuel?, val draft: RefuelDraft? = null, val camera: Boolean = false) : Screen
+    @Serializable data class EditService(val service: Service?) : Screen
+    @Serializable data class EditPlan(val plan: ServicePlan?) : Screen
+    @Serializable data class EditDeadline(val deadline: Deadline?) : Screen
+    @Serializable data object Data : Screen
+    @Serializable data class ImportFuelio(val export: FuelioExport) : Screen
 }
 
 /** Datos con los que empieza un repostaje nuevo. */
+@Serializable
 data class RefuelDraft(val station: String, val price: Int, val fuel: Fuel)
 
 /** Lo último que se buscó en gasolineras, para repetirlo al volver a abrir la app. */
@@ -56,15 +66,15 @@ data class StationsState(
 
 data class UpdateState(val update: Update, val downloading: Boolean = false, val failed: Boolean = false)
 
-class CarViewModel(app: Application) : AndroidViewModel(app) {
+class CarViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
     private val dao = CarDatabase.get(app).dao()
     private val prefs = app.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
 
     /** null mientras se carga. */
     val garage = dao.garage().stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    var tab by mutableStateOf(Tab.HOME)
-    var screen by mutableStateOf<Screen>(Screen.Tabs)
+    var tab by mutableStateOf(saved.get<Bundle>(OPEN)?.getString("tab")?.let(Tab::valueOf) ?: Tab.HOME)
+    var screen by mutableStateOf(saved.get<Bundle>(OPEN)?.getString("screen")?.let { Json.decodeFromString<Screen>(it) } ?: Screen.Tabs)
 
     /** Aviso que se enseña en un diálogo. */
     var message by mutableStateOf<String?>(null)
@@ -106,6 +116,14 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
+        saved.setSavedStateProvider(OPEN) {
+            // Una importación puede ser demasiado grande para guardarla así, y basta con volver a elegir el archivo.
+            val open = screen.takeUnless { it is Screen.ImportFuelio } ?: Screen.Tabs
+            Bundle().apply {
+                putString("tab", tab.name)
+                putString("screen", Json.encodeToString<Screen>(open))
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) { deleteUnusedPhotos(photoFolder(app), dao.garage().first()) }
         viewModelScope.launch {
             val update = withContext(Dispatchers.IO) {

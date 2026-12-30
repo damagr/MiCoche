@@ -1,5 +1,6 @@
 package com.micoche
 
+import kotlinx.serialization.Serializable
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.DateTimeException
@@ -7,6 +8,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 /** Los repostajes llevan vehicleId = 0 hasta que se guardan. */
+@Serializable
 data class FuelioExport(val vehicle: Vehicle, val refuels: List<Refuel>)
 
 /** El mensaje se enseña al usuario. */

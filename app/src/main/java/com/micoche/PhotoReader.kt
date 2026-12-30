@@ -81,12 +81,18 @@ fun readInvoice(context: Context, file: Uri, today: LocalDate): Pair<Invoice, Li
         else sequenceOf(loadPhoto(context, file, TEXT_SIZE))
         val rows = mutableListOf<String>()
         val names = pages.map { page ->
-            rows += toRows(recognizer.read(page))
-            savePhoto(context, page)
+            val name = savePhoto(context, page)
+            // Si no se puede leer, al menos queda adjunta.
+            rows += try {
+                toRows(recognizer.read(page))
+            } catch (_: ExecutionException) {
+                emptyList()
+            } catch (_: OutOfMemoryError) {
+                emptyList()
+            }
+            name
         }.toList()
         return parseInvoice(rows, today) to names
-    } catch (e: ExecutionException) {
-        throw IOException(e)
     } catch (e: SecurityException) { // también los PDF con contraseña
         throw IOException(e)
     } finally {
@@ -140,8 +146,15 @@ fun loadPhoto(context: Context, image: Uri, maxSize: Int): Photo {
     options.inSampleSize = 1
     while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > maxSize) options.inSampleSize *= 2
     options.inJustDecodeBounds = false
-    val bitmap = open().use { BitmapFactory.decodeStream(it, null, options) } ?: throw IOException("No es una imagen")
-    return Photo(bitmap, rotation, date)
+    while (true) {
+        try {
+            val bitmap = open().use { BitmapFactory.decodeStream(it, null, options) } ?: throw IOException("No es una imagen")
+            return Photo(bitmap, rotation, date)
+        } catch (e: OutOfMemoryError) {
+            if (options.inSampleSize >= 16) throw IOException(e)
+            options.inSampleSize *= 2 // más pequeña, a ver si cabe
+        }
+    }
 }
 
 private fun ExifInterface.date() = try {
