@@ -166,14 +166,16 @@ private fun ExifInterface.date() = try {
 /** La fecha que da la galería, para las fotos que han perdido la suya al enviarlas. */
 private fun galleryDate(context: Context, image: Uri): LocalDate? = try {
     context.contentResolver.query(image, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use {
-        if (it.moveToFirst() && !it.isNull(0) && it.getLong(0) > 0) {
-            Instant.ofEpochMilli(it.getLong(0)).atZone(ZoneId.systemDefault()).toLocalDate()
+        // La foto recién hecha con la cámara no está en la galería y viene sin esa columna.
+        val column = it.getColumnIndex(MediaStore.MediaColumns.DATE_TAKEN)
+        if (column >= 0 && it.moveToFirst() && !it.isNull(column) && it.getLong(column) > 0) {
+            Instant.ofEpochMilli(it.getLong(column)).atZone(ZoneId.systemDefault()).toLocalDate()
         } else {
             null
         }
     }
-} catch (_: IllegalArgumentException) {
-    null // La foto recién hecha con la cámara no está en la galería.
+} catch (_: RuntimeException) {
+    null // Cada aplicación de fotos responde a su manera, y sin la fecha se puede seguir.
 }
 
 private fun TextRecognizer.read(photo: Photo) =
