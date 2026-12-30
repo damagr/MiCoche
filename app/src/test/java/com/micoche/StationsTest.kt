@@ -2,6 +2,7 @@ package com.micoche
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
@@ -28,5 +29,11 @@ class StationsTest {
     @Test fun provincias() {
         assertEquals(52, PROVINCES.size)
         assertEquals(listOf("Madrid", "Valencia", "Zaragoza"), listOf(28, 46, 50).map { PROVINCES[it - 1] })
+    }
+
+    @Test fun provinciasCercanas() {
+        assertEquals(46, likelyProvinces(39.4699, -0.3763).first())
+        assertEquals(35, likelyProvinces(28.96, -13.55).first()) // Lanzarote
+        assertTrue(2 in likelyProvinces(38.74, -0.99)) // Caudete: es de Albacete y queda más cerca de Alicante
     }
 }

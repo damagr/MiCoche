@@ -92,6 +92,10 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     var locating by mutableStateOf(false)
         private set
 
+    /** Error en metros de la mejor posición hasta ahora, mientras se busca. */
+    var accuracy by mutableStateOf<Int?>(null)
+        private set
+
     /** Copia leída, a falta de que el usuario confirme que reemplaza lo que hay. */
     var pendingRestore by mutableStateOf<Garage?>(null)
 
@@ -192,14 +196,17 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         if (locating) return
         locating = true
         viewModelScope.launch {
-            val location = currentLocation(getApplication())
+            val location = preciseLocation(getApplication()) { accuracy = it.accuracy.toInt() }
             locating = false
+            accuracy = null
             if (location == null) {
                 message = NO_LOCATION
                 return@launch
             }
             dao.save(Parking(vehicleId, location.latitude, location.longitude, LocalDateTime.now()))
-            if (location.accuracy > 50) {
+            if (!canLocatePrecisely(getApplication())) {
+                message = "Guardado, pero MiCoche solo puede ver tu ubicación aproximada. Activa «Ubicación precisa» en los permisos de la app."
+            } else if (location.accuracy > 25) {
                 message = "Guardado, pero la ubicación puede fallar por unos ${location.accuracy.toInt()} m. " +
                     "Añade una nota o actualízala en un sitio despejado."
             }
@@ -230,12 +237,18 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     fun loadFavorites() = loadStations { StationsState(StationSearch.FAVORITES, stations.province) }
 
     fun loadNearby() = loadStations {
-        val location = currentLocation(getApplication())
+        val location = roughLocation(getApplication())
         if (location == null) {
             message = NO_LOCATION
             return@loadStations null
         }
-        val found = withContext(Dispatchers.IO) { provinceAt(getApplication(), location) }
+        val found = withContext(Dispatchers.IO) {
+            provinceAt(getApplication(), location) ?: try {
+                provinceByStations(getApplication(), location.latitude, location.longitude)
+            } catch (_: IOException) {
+                null
+            }
+        }
         val province = found ?: stations.province
         if (found == null) {
             message = if (province == null) "No sé en qué provincia estás. Elígela en la lista."

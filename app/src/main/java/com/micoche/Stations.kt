@@ -97,11 +97,19 @@ fun loadStations(context: Context, province: Int): StationList {
         }
     }
     return try {
-        val text = openUrl(API + "%02d".format(province)).inputStream.bufferedReader().use { it.readText() }
-        parseStations(text, province).also { file.writeText(text) }
+        try {
+            download(file, province)
+        } catch (_: IOException) { // el servicio del Ministerio falla a ratos
+            download(file, province)
+        }
     } catch (e: IOException) {
         if (file.exists()) parseStations(file.readText(), province) else throw e
     }
+}
+
+private fun download(file: File, province: Int): StationList {
+    val text = openUrl(API + "%02d".format(province)).inputStream.bufferedReader().use { it.readText() }
+    return parseStations(text, province).also { file.writeText(text) }
 }
 
 fun openUrl(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -127,3 +135,28 @@ val PROVINCES = listOf(
     "Sevilla", "Soria", "Tarragona", "Teruel", "Toledo", "Valencia", "Valladolid", "Bizkaia", "Zamora", "Zaragoza",
     "Ceuta", "Melilla",
 )
+
+/** Latitud y longitud de cada capital, en el orden de [PROVINCES]. */
+private val CAPITALS = listOf(
+    42.85 to -2.67, 38.99 to -1.86, 38.35 to -0.48, 36.84 to -2.46, 40.66 to -4.70,
+    38.88 to -6.97, 39.57 to 2.65, 41.39 to 2.17, 42.34 to -3.70, 39.48 to -6.37,
+    36.53 to -6.29, 39.99 to -0.04, 38.99 to -3.93, 37.89 to -4.78, 43.37 to -8.40,
+    40.07 to -2.14, 41.98 to 2.82, 37.18 to -3.60, 40.63 to -3.17, 43.32 to -1.98,
+    37.26 to -6.95, 42.14 to -0.41, 37.77 to -3.79, 42.60 to -5.57, 41.62 to 0.62,
+    42.47 to -2.45, 43.01 to -7.56, 40.42 to -3.70, 36.72 to -4.42, 37.99 to -1.13,
+    42.82 to -1.64, 42.34 to -7.86, 43.36 to -5.85, 42.01 to -4.53, 28.12 to -15.43,
+    42.43 to -8.64, 40.97 to -5.66, 28.47 to -16.25, 43.46 to -3.80, 40.95 to -4.12,
+    37.39 to -5.99, 41.77 to -2.47, 41.12 to 1.25, 40.34 to -1.11, 39.86 to -4.02,
+    39.47 to -0.38, 41.65 to -4.72, 43.26 to -2.93, 41.50 to -5.75, 41.65 to -0.88,
+    35.89 to -5.32, 35.29 to -2.94,
+)
+
+/** Las provincias de las capitales más cercanas. Con cuatro, la de uno está casi siempre. */
+fun likelyProvinces(latitude: Double, longitude: Double): List<Int> =
+    (1..CAPITALS.size).sortedBy { CAPITALS[it - 1].let { (lat, lon) -> distanceKm(latitude, longitude, lat, lon) } }.take(4)
+
+/** Provincia de la gasolinera más cercana, para cuando el móvil no sabe la dirección. Null si no hay ninguna a 50 km. */
+fun provinceByStations(context: Context, latitude: Double, longitude: Double): Int? =
+    likelyProvinces(latitude, longitude).flatMap { loadStations(context, it).stations }
+        .map { it.province to distanceKm(latitude, longitude, it.latitude, it.longitude) }
+        .filter { it.second <= 50 }.minByOrNull { it.second }?.first

@@ -10,23 +10,26 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
-import android.os.CancellationSignal
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
-import kotlinx.coroutines.flow.channelFlow
+import androidx.core.location.LocationRequestCompat
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
-import kotlin.coroutines.resume
 
 private val PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+private val PROVIDERS = listOf("fused", LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
 private const val TIMEOUT_MS = 20_000L
+private const val GOOD_METERS = 10
 
 fun canLocate(context: Context) =
     PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
@@ -39,33 +42,62 @@ fun rememberLocationRequest(onResult: (Boolean) -> Unit): () -> Unit {
     return { if (canLocate(context)) onResult(true) else launcher.launch(PERMISSIONS) }
 }
 
-/** Posición actual, o null si está desactivada o no se consigue. No usa posiciones antiguas. */
-suspend fun currentLocation(context: Context): Location? =
-    firstFix(context, listOf("fused", LocationManager.GPS_PROVIDER))
-        ?: firstFix(context, listOf(LocationManager.NETWORK_PROVIDER)) // menos precisa
+/** Con el permiso «aproximado» el móvil da la posición con cientos de metros o más de error. */
+fun canLocatePrecisely(context: Context) =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-/** Pregunta a todos a la vez y se queda con el primero que responda. */
-private suspend fun firstFix(context: Context, providers: List<String>): Location? {
-    val manager = context.getSystemService(LocationManager::class.java)
-    val enabled = providers.filter { it in manager.allProviders && manager.isProviderEnabled(it) }
-    return withTimeoutOrNull(TIMEOUT_MS) {
-        channelFlow { enabled.forEach { launch { ask(context, manager, it)?.let { send(it) } } } }.firstOrNull()
-    }
-}
+/** Para buscar cerca: la primera posición que haya, aunque sea aproximada o de hace un rato. Null si no hay ninguna. */
+suspend fun roughLocation(context: Context): Location? =
+    lastLocation(context, 5 * 60_000L)
+        ?: withTimeoutOrNull(TIMEOUT_MS) { locations(context).firstOrNull() }
+        ?: lastLocation(context, 60 * 60_000L) // en interiores puede no llegar ninguna nueva
 
-@SuppressLint("MissingPermission") // sin permiso salta SecurityException, que se trata abajo
-private suspend fun ask(context: Context, manager: LocationManager, provider: String): Location? =
-    suspendCancellableCoroutine { continuation ->
-        val signal = CancellationSignal()
-        continuation.invokeOnCancellation { signal.cancel() }
-        try {
-            LocationManagerCompat.getCurrentLocation(
-                manager, provider, signal, ContextCompat.getMainExecutor(context),
-            ) { if (continuation.isActive) continuation.resume(it) }
-        } catch (_: SecurityException) { // el GPS exige ubicación precisa en Android antiguos
-            continuation.resume(null)
+/**
+ * Para encontrar el coche: espera hasta tener un error de [GOOD_METERS] o menos y, si no llega a tiempo, da la mejor que
+ * haya visto. La primera suele venir del wifi y fallar unos 100 m. No usa posiciones antiguas.
+ */
+suspend fun preciseLocation(context: Context, onBetter: (Location) -> Unit): Location? {
+    var best: Location? = null
+    withTimeoutOrNull(TIMEOUT_MS) {
+        locations(context).filter { it.hasAccuracy() && it.ageMs() < 10_000 }.firstOrNull { location ->
+            if (location.accuracy < (best?.accuracy ?: Float.MAX_VALUE)) {
+                best = location
+                onBetter(location)
+            }
+            location.accuracy <= GOOD_METERS
         }
     }
+    return best
+}
+
+private fun Location.ageMs() = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000
+
+/** Posiciones según van llegando, de todos los proveedores a la vez. */
+@SuppressLint("MissingPermission") // sin permiso salta SecurityException, que se trata abajo
+private fun locations(context: Context) = callbackFlow {
+    val manager = context.getSystemService(LocationManager::class.java)
+    val listener = LocationListenerCompat { trySend(it) }
+    val request = LocationRequestCompat.Builder(1_000).setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY).build()
+    for (provider in PROVIDERS.filter { it in manager.allProviders }) {
+        try {
+            LocationManagerCompat.requestLocationUpdates(manager, provider, request, ContextCompat.getMainExecutor(context), listener)
+        } catch (_: SecurityException) { // el GPS exige ubicación precisa en Android antiguos
+        }
+    }
+    awaitClose { manager.removeUpdates(listener) }
+}
+
+@SuppressLint("MissingPermission")
+private fun lastLocation(context: Context, maxAgeMs: Long): Location? {
+    val manager = context.getSystemService(LocationManager::class.java)
+    return PROVIDERS.filter { it in manager.allProviders }.mapNotNull {
+        try {
+            manager.getLastKnownLocation(it)
+        } catch (_: SecurityException) {
+            null
+        }
+    }.filter { it.ageMs() <= maxAgeMs }.minByOrNull { it.ageMs() }
+}
 
 /** Código INE de la provincia (los dos primeros dígitos del código postal). Bloquea: llamar fuera del hilo principal. */
 fun provinceAt(context: Context, location: Location): Int? = try {

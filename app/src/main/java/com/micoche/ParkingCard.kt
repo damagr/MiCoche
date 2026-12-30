@@ -30,12 +30,13 @@ fun ParkingCard(vm: CarViewModel, vehicle: Vehicle, parking: Parking?) {
     val park = rememberLocationRequest { granted ->
         if (granted) vm.park(vehicle.id) else vm.message = "Hace falta el permiso de ubicación para guardar dónde aparcas."
     }
+    val searching = vm.accuracy?.let { "Afinando, espera junto al coche… ±$it m" } ?: "Buscando la ubicación…"
     Panel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Aparcamiento", style = MaterialTheme.typography.titleMedium)
             if (parking == null) {
                 OutlinedButton(park, Modifier.fillMaxWidth(), enabled = !vm.locating) {
-                    Text(if (vm.locating) "Buscando la ubicación…" else "He aparcado aquí")
+                    Text(if (vm.locating) searching else "He aparcado aquí")
                 }
             } else {
                 Text(
@@ -46,7 +47,7 @@ fun ParkingCard(vm: CarViewModel, vehicle: Vehicle, parking: Parking?) {
                     if (!openMap(context, parking.latitude, parking.longitude, vehicle.name)) vm.message = NO_MAPS
                 }, Modifier.fillMaxWidth()) { Text("Volver al coche") }
                 Row {
-                    TextButton(park, enabled = !vm.locating) { Text(if (vm.locating) "Buscando…" else "Actualizar") }
+                    TextButton(park, enabled = !vm.locating) { Text(if (vm.locating) searching else "Actualizar") }
                     TextButton({ note = parking.note }) { Text("Nota") }
                     TextButton({ vm.delete(parking) }) { Text("Borrar") }
                 }
