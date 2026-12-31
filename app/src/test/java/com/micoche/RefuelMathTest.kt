@@ -39,6 +39,14 @@ class RefuelMathTest {
         assertEquals("", amounts[Amount.TOTAL])
     }
 
+    @Test fun recargaGratis() {
+        val free = Amounts().type(Amount.LITERS, "20").type(Amount.PRICE, "0")
+        assertEquals("0", free[Amount.TOTAL])
+        assertEquals(0, free.value(Amount.TOTAL))
+        // Sin precio no se puede saber la cantidad.
+        assertEquals("", Amounts().type(Amount.PRICE, "0").type(Amount.TOTAL, "5")[Amount.LITERS])
+    }
+
     @Test fun avisaDeKmIncoherentes() {
         fun refuel(id: Long, day: Int, km: Int) = Refuel(
             id, 1, LocalDate.of(2026, 1, day), km = km, ml = 1, milliPrice = 1, cents = 1, fuel = Fuel.G95,

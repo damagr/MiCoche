@@ -45,7 +45,20 @@ private val SERVICE_TYPES = listOf(
     "Motor de arranque", "Escape", "Aire acondicionado", "Dirección", "Rodamientos", "Alineación y equilibrado", "Pinchazo", "Parabrisas",
     "Chapa y pintura", "Revisión general", "Reparación",
 )
+private val ENGINE_TYPES = setOf(
+    "Aceite y filtro", "Filtro de aire", "Bujías", "Correa de distribución", "Filtro de combustible", "Correa auxiliar",
+    "Embrague", "Aceite de la caja de cambios", "Alternador", "Motor de arranque", "Escape",
+)
+private val ELECTRIC_TYPES = listOf("Batería de tracción", "Toma de carga", "Aceite de la reductora")
 private const val OTHER = "Otro…"
+
+/** Los que le tocan según lleve motor de combustión, eléctrico o los dos. */
+fun serviceTypes(vehicle: Vehicle): List<String> {
+    // La cadena de una moto eléctrica es la de la rueda.
+    val engine = if (vehicle.type == VehicleType.MOTORCYCLE) ENGINE_TYPES else ENGINE_TYPES + "Cadena"
+    return (if (Energy.FUEL in vehicle.energies) SERVICE_TYPES else SERVICE_TYPES - engine) +
+        (if (Energy.ELECTRICITY in vehicle.energies) ELECTRIC_TYPES else emptyList())
+}
 
 /** Coche en 3D arriba; al tocar una tarjeta señala la parte del coche a la que se refiere. */
 @Composable
@@ -198,8 +211,8 @@ private fun NestedService(service: Service, selected: Boolean, onEdit: () -> Uni
 }
 
 @Composable
-private fun TypePicker(type: String, used: List<String>, except: List<String> = emptyList(), onChange: (String) -> Unit) {
-    val known = remember(used, except) { (SERVICE_TYPES + used).distinct() - except.toSet() }
+private fun TypePicker(type: String, types: List<String>, except: List<String> = emptyList(), onChange: (String) -> Unit) {
+    val known = remember(types, except) { types - except.toSet() }
     var custom by rememberSaveable { mutableStateOf(false) }
     Choice("Tipo", if (custom) OTHER else type, known + OTHER, { it }) {
         custom = it == OTHER
@@ -208,12 +221,12 @@ private fun TypePicker(type: String, used: List<String>, except: List<String> = 
     if (custom) Field("Nombre", type, onChange)
 }
 
-private fun Garage.types() = services.map { it.type } + plans.map { it.type }
+private fun Garage.types() = (serviceTypes(vehicles.first()) + services.map { it.type } + plans.map { it.type }).distinct()
 
 @Composable
 fun ServiceForm(service: Service?, garage: Garage, onBack: () -> Unit, onSave: (Service, List<Service>) -> Unit, onDelete: (List<Service>) -> Unit) {
     val nested = garage.services.filter { service != null && it.parentId == service.id }
-    var type by rememberSaveable { mutableStateOf(service?.type ?: SERVICE_TYPES.first()) }
+    var type by rememberSaveable { mutableStateOf(service?.type ?: serviceTypes(garage.vehicles.first()).first()) }
     var date by rememberSaveable { mutableStateOf(service?.date ?: LocalDate.now()) }
     var km by rememberSaveable { mutableStateOf((service?.km ?: garage.km)?.toString().orEmpty()) }
     var cost by rememberSaveable { mutableStateOf(service?.cents?.let { scaledText(it, 2) }.orEmpty()) }
@@ -311,20 +324,20 @@ private fun WorkChips(works: List<String>, chosen: List<String>, onToggle: (Stri
     }
 
 @Composable
-private fun AddWork(used: List<String>, present: List<String>, onDismiss: () -> Unit, onAdd: (String) -> Unit) {
-    var type by rememberSaveable { mutableStateOf(SERVICE_TYPES.first { it !in present }) }
+private fun AddWork(types: List<String>, present: List<String>, onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+    var type by rememberSaveable { mutableStateOf(types.first { it !in present }) }
     AlertDialog(
         onDismiss,
         { TextButton({ onAdd(type.trim()) }, enabled = type.isNotBlank()) { Text("Añadir") } },
         dismissButton = { TextButton(onDismiss) { Text("Cancelar") } },
         title = { Text("Otro trabajo de la factura") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { TypePicker(type, used, present) { type = it } } },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { TypePicker(type, types, present) { type = it } } },
     )
 }
 
 @Composable
 fun PlanForm(plan: ServicePlan?, garage: Garage, onBack: () -> Unit, onSave: (ServicePlan) -> Unit, onDelete: (ServicePlan) -> Unit) {
-    var type by rememberSaveable { mutableStateOf(plan?.type ?: SERVICE_TYPES.firstOrNull { type -> garage.plans.none { it.type == type } }.orEmpty()) }
+    var type by rememberSaveable { mutableStateOf(plan?.type ?: serviceTypes(garage.vehicles.first()).firstOrNull { type -> garage.plans.none { it.type == type } }.orEmpty()) }
     var km by rememberSaveable { mutableStateOf(plan?.everyKm?.toString().orEmpty()) }
     var months by rememberSaveable { mutableStateOf(plan?.everyMonths?.toString().orEmpty()) }
     val everyKm = km.toIntOrNull()?.takeIf { it > 0 }

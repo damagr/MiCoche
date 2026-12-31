@@ -118,7 +118,7 @@ private fun App(vm: CarViewModel) {
     vm.pendingRestore?.let {
         Confirm(
             "¿Restaurar la copia?",
-            "Vehículos: ${it.vehicles.size}. Repostajes: ${it.refuels.size}. Sustituirá todo lo que hay ahora en la app.",
+            "Vehículos: ${it.vehicles.size}. Repostajes y recargas: ${it.refuels.size}. Sustituirá todo lo que hay ahora en la app.",
             "Restaurar",
             { vm.pendingRestore = null },
         ) { vm.restore(it) }
@@ -139,19 +139,23 @@ private fun Welcome(vm: CarViewModel) {
     }
 }
 
-private val Tab.label
-    get() = when (this) {
+/** Las gasolineras no le sirven a un eléctrico. */
+private fun tabs(vehicle: Vehicle) = Tab.entries.filter { it != Tab.STATIONS || Energy.FUEL in vehicle.energies }
+
+private fun Tab.label(vehicle: Vehicle) =
+    when (this) {
         Tab.HOME -> "Inicio"
-        Tab.REFUELS -> "Repostajes"
+        Tab.REFUELS -> if (Energy.FUEL in vehicle.energies) "Repostajes" else "Recargas"
         Tab.SERVICES -> "Taller"
         Tab.STATS -> "Estadísticas"
         Tab.STATIONS -> "Gasolineras"
     }
 
-private val Tab.icon
-    @DrawableRes get() = when (this) {
+@DrawableRes
+private fun Tab.icon(vehicle: Vehicle) =
+    when (this) {
         Tab.HOME -> R.drawable.ic_home
-        Tab.REFUELS -> R.drawable.ic_fuel
+        Tab.REFUELS -> if (Energy.FUEL in vehicle.energies) R.drawable.ic_fuel else R.drawable.ic_bolt
         Tab.SERVICES -> R.drawable.ic_service
         Tab.STATS -> R.drawable.ic_stats
         Tab.STATIONS -> R.drawable.ic_place
@@ -160,41 +164,52 @@ private val Tab.icon
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Tabs(vm: CarViewModel, all: Garage, garage: Garage, workshop: Workshop) {
-    BackHandler(vm.tab != Tab.HOME) { vm.tab = Tab.HOME }
+    val vehicle = garage.vehicles.first()
+    val tabs = tabs(vehicle)
+    // Al cambiar a un eléctrico, la pestaña que estaba abierta puede no existir.
+    val tab = vm.tab.takeIf { it in tabs } ?: Tab.HOME
+    BackHandler(tab != Tab.HOME) { vm.tab = Tab.HOME }
     Scaffold(
         topBar = { 
             TopAppBar(
-                title = { VehicleMenu(vm, all, garage.vehicles.first()) },
+                title = { VehicleMenu(vm, all, vehicle) },
                 actions = { TextButton({ vm.screen = Screen.Data }) { Text("Datos") } },
             )
         },
         bottomBar = {
             NavigationBar {
-                Tab.entries.forEach {
+                tabs.forEach {
                     NavigationBarItem(
-                        vm.tab == it, { vm.tab = it },
-                        icon = { AppIcon(it.icon, null) },
-                        label = { Text(it.label, maxLines = 1) },
+                        tab == it, { vm.tab = it },
+                        icon = { AppIcon(it.icon(vehicle), null) },
+                        label = { Text(it.label(vehicle), maxLines = 1) },
                     )
                 }
             }
         },
         floatingActionButton = {
-            if (vm.tab == Tab.HOME || vm.tab == Tab.REFUELS) {
+            if (tab == Tab.HOME || tab == Tab.REFUELS) {
                 FloatingActionButton({ vm.screen = Screen.EditRefuel(null) }) {
-                    AppIcon(R.drawable.ic_add, "Nuevo repostaje")
+                    AppIcon(
+                        R.drawable.ic_add,
+                        when (vehicle.energies.singleOrNull()) {
+                            Energy.FUEL -> "Nuevo repostaje"
+                            Energy.ELECTRICITY -> "Nueva recarga"
+                            null -> "Nuevo repostaje o recarga"
+                        },
+                    )
                 }
             }
         },
     ) { insets ->
         // El hueco de abajo deja ver el último elemento por encima del botón flotante.
         val padding = PaddingValues(16.dp, insets.calculateTopPadding() + 8.dp, 16.dp, insets.calculateBottomPadding() + 88.dp)
-        when (vm.tab) {
+        when (tab) {
             Tab.HOME -> HomeScreen(vm, garage, padding) { vm.screen = it }
             Tab.REFUELS -> RefuelRoad(garage, padding) { vm.screen = Screen.EditRefuel(it) }
             Tab.SERVICES -> ServiceList(garage, padding, workshop, vm.selection, { vm.selection = it }) { vm.screen = it }
             Tab.STATS -> StatsScreen(garage, padding)
-            Tab.STATIONS -> StationsScreen(vm, garage.vehicles.first().fuel, padding)
+            Tab.STATIONS -> StationsScreen(vm, vehicle.fuel, padding)
         }
     }
 }

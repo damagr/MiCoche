@@ -4,17 +4,20 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
-/** Consumo entre dos depósitos llenos. */
-data class Consumption(val refuelId: Long, val date: LocalDate, val km: Int, val ml: Int) {
+/** Consumo entre dos depósitos llenos o dos cargas completas. */
+data class Consumption(val refuelId: Long, val date: LocalDate, val km: Int, val ml: Int, val energy: Energy = Energy.FUEL) {
     val per100 get() = ml / 10.0 / km
 }
 
 /**
  * De lleno a lleno: los litros de los repostajes parciales se suman al siguiente lleno.
  * Si falta un repostaje no se sabe lo gastado, así que se vuelve a empezar.
- * [refuels] en orden cronológico.
+ * Un híbrido enchufable lleva dos cuentas aparte, cada una sobre todos los km. [refuels] en orden cronológico.
  */
-fun consumptions(refuels: List<Refuel>): List<Consumption> {
+fun consumptions(refuels: List<Refuel>): List<Consumption> =
+    Energy.entries.flatMap { energy -> consumptions(refuels.filter { it.fuel.energy == energy }, energy) }
+
+private fun consumptions(refuels: List<Refuel>, energy: Energy): List<Consumption> {
     val result = mutableListOf<Consumption>()
     var startKm: Int? = null
     var ml = 0
@@ -23,7 +26,7 @@ fun consumptions(refuels: List<Refuel>): List<Consumption> {
         ml += refuel.ml
         if (refuel.full) {
             val km = startKm?.let { refuel.km - it }
-            if (km != null && km > 0) result += Consumption(refuel.id, refuel.date, km, ml)
+            if (km != null && km > 0) result += Consumption(refuel.id, refuel.date, km, ml, energy)
             startKm = refuel.km
             ml = 0
         }
@@ -34,13 +37,13 @@ fun consumptions(refuels: List<Refuel>): List<Consumption> {
 fun List<Consumption>.average(): Double? =
     if (isEmpty()) null else sumOf { it.ml.toLong() } / 10.0 / sumOf { it.km }
 
-/** Precio medio pagado por litro, en milésimas de euro. */
+/** Precio medio pagado por litro o kWh, en milésimas de euro. */
 fun averagePrice(refuels: List<Refuel>): Int? {
     val ml = refuels.sumOf { it.ml.toLong() }
     return if (ml == 0L) null else (refuels.sumOf { it.cents.toLong() } * 10_000 / ml).toInt()
 }
 
-enum class SpendKind(val label: String) { FUEL("Combustible"), SERVICE("Mantenimiento"), FEES("Seguro, ITV e impuestos") }
+enum class SpendKind(val label: String) { FUEL("Combustible"), ELECTRICITY("Electricidad"), SERVICE("Mantenimiento"), FEES("Seguro, ITV e impuestos") }
 
 data class Expense(val date: LocalDate, val cents: Int, val kind: SpendKind = SpendKind.SERVICE)
 
@@ -55,7 +58,7 @@ private fun paid(garage: Garage, today: LocalDate) =
     garage.deadlines.flatMap { it.payments }.filter { it.date <= today }.map { Expense(it.date, it.cents, SpendKind.FEES) }
 
 fun expenses(garage: Garage, today: LocalDate) =
-    garage.refuels.map { Expense(it.date, it.cents, SpendKind.FUEL) } +
+    garage.refuels.map { Expense(it.date, it.cents, if (it.fuel.energy == Energy.FUEL) SpendKind.FUEL else SpendKind.ELECTRICITY) } +
         garage.services.map { Expense(it.date, it.cents, kindOf(it, garage)) } + paid(garage, today)
 
 /** Gasto de los últimos [count] meses, incluidos los meses sin gastos. */
@@ -65,7 +68,8 @@ fun spendByMonth(expenses: List<Expense>, today: LocalDate, count: Int = 12): Li
     return (count - 1 downTo 0).map { last.minusMonths(it.toLong()) }.map { it to (sums[it] ?: 0) }
 }
 
-data class YearSummary(val year: Int, val km: Int, val ml: Int, val fuelCents: Int, val serviceCents: Int) {
+/** [amounts]: mililitros y Wh. */
+data class YearSummary(val year: Int, val km: Int, val amounts: Map<Energy, Int>, val fuelCents: Int, val serviceCents: Int) {
     val cents get() = fuelCents + serviceCents
 }
 
@@ -85,7 +89,7 @@ fun yearSummaries(garage: Garage, today: LocalDate): List<YearSummary> {
         YearSummary(
             year,
             odometerAt(readings, LocalDate.of(year + 1, 1, 1)) - odometerAt(readings, LocalDate.of(year, 1, 1)),
-            refuels.sumOf { it.ml },
+            refuels.groupBy { it.fuel.energy }.mapValues { (_, list) -> list.sumOf { it.ml } },
             refuels.sumOf { it.cents },
             garage.services.filter { it.date.year == year }.sumOf { it.cents } + paid.filter { it.date.year == year }.sumOf { it.cents },
         )
@@ -99,7 +103,7 @@ private fun odometerAt(readings: List<Pair<LocalDate, Int>>, date: LocalDate): I
     return before.second + ((after.second - before.second) * ChronoUnit.DAYS.between(before.first, date) / days).toInt()
 }
 
-/** Céntimos de combustible por km. El primer repostaje no cuenta: se gastó en km que no se conocen. */
+/** Céntimos de combustible y electricidad por km. El primer repostaje no cuenta: se gastó en km que no se conocen. */
 fun fuelCostPerKm(refuels: List<Refuel>): Double? {
     if (refuels.size < 2) return null
     val km = refuels.last().km - refuels.first().km

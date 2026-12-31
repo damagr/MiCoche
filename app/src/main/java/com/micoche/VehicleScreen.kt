@@ -52,6 +52,9 @@ fun VehicleForm(vehicle: Vehicle?, currentKm: Int?, workshop: Workshop, onBack: 
     var plate by rememberSaveable { mutableStateOf(initial.plate) }
     var tank by rememberSaveable { mutableStateOf(initial.tankMl?.let { scaledText(it, 3) }.orEmpty()) }
     var fuel by rememberSaveable { mutableStateOf(initial.fuel) }
+    var motor by rememberSaveable { mutableStateOf(initial.motor) }
+    var battery by rememberSaveable { mutableStateOf(initial.batteryWh?.let { scaledText(it, 3) }.orEmpty()) }
+    val energies = motor.fuels.map { it.energy }
 
     var km by rememberSaveable { mutableStateOf(initial.initialKm?.toString().orEmpty()) }
     var type by rememberSaveable { mutableStateOf(initial.type) }
@@ -67,19 +70,28 @@ fun VehicleForm(vehicle: Vehicle?, currentKm: Int?, workshop: Workshop, onBack: 
             onSave(
                 initial.copy(
                     name = name.trim(), make = make.trim(), model = model.trim(), year = year.toIntOrNull(),
-                    plate = plate.trim().uppercase(), tankMl = parseScaled(tank, 3), fuel = fuel, color = color, type = type,
+                    plate = plate.trim().uppercase(), fuel = fuel, plugIn = motor == Motor.PLUG_IN,
+                    tankMl = parseScaled(tank, 3).takeIf { Energy.FUEL in energies },
+                    batteryWh = parseScaled(battery, 3).takeIf { Energy.ELECTRICITY in energies }, color = color, type = type,
                     initialKm = km.toIntOrNull(), look = look,
                 ),
             )
         },
         canSave = name.isNotBlank() && (km.isBlank() || km.toIntOrNull() != null),
         onDelete = vehicle?.let { { onDelete(it) } },
-        deleteMessage = "Se borrarán también sus repostajes, mantenimientos y avisos. No se puede deshacer.",
+        deleteMessage = "Se borrarán también sus repostajes, recargas, mantenimientos y avisos. No se puede deshacer.",
     ) {
         LookPicker(workshop, edited) { look = it }
         Choice("Tipo", type, VehicleType.entries, VehicleType::label) {
             type = it
             look = null // era para el coche de antes
+        }
+        Choice("Motor", motor, Motor.entries, Motor::label) {
+            motor = it
+            if (fuel !in it.fuels || it == Motor.GAS || fuel.energy == Energy.ELECTRICITY) fuel = it.fuels.first()
+        }
+        if (Energy.FUEL in energies && motor != Motor.GAS) {
+            Choice("Combustible", fuel, motor.fuels.filter { it.energy == Energy.FUEL }, Fuel::label) { fuel = it }
         }
         Field("Nombre", name, { name = it })
         Field("Marca", make, {
@@ -97,8 +109,8 @@ fun VehicleForm(vehicle: Vehicle?, currentKm: Int?, workshop: Workshop, onBack: 
             isError = km.isNotBlank() && km.toIntOrNull() == null,
         )
         Field("Matrícula", plate, { plate = it })
-        Field("Depósito", tank, { tank = it }, keyboard = KeyboardType.Decimal, suffix = "L")
-        Choice("Combustible", fuel, Fuel.entries, Fuel::label) { fuel = it }
+        if (Energy.FUEL in energies) Field("Depósito", tank, { tank = it }, keyboard = KeyboardType.Decimal, suffix = "L")
+        if (Energy.ELECTRICITY in energies) Field("Batería", battery, { battery = it }, keyboard = KeyboardType.Decimal, suffix = "kWh")
         Choice("Color", color, CarColor.entries, CarColor::label) { color = it }
     }
 }

@@ -4,6 +4,7 @@ App de Android para llevar el control de tus coches: repostajes, mantenimiento, 
 guardan solo en el móvil.
 
 - **Repostajes** con consumo de lleno a lleno. Se pueden rellenar con fotos del surtidor o del tique y del cuadro.
+- **Eléctricos e híbridos enchufables**: recargas en kWh, con su consumo y su precio aparte de los del combustible.
 - **Importación de Fuelio** desde su copia CSV (km y litros).
 - **Taller en 3D**: al tocar un mantenimiento, el vehículo gira y señala la parte de la que se trata. Hay moto y diez
   tipos de coche. Si el tuyo está entre los [27 con modelo propio](modelos/README.md), basta con poner marca y modelo: se

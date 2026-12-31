@@ -15,6 +15,7 @@ class ScreenTest {
             Screen.Tabs, Screen.Data, Screen.EditVehicle(null), Screen.EditVehicle(Vehicle(1, "Coche", make = "Ford", look = "urbano")),
             Screen.EditService(null), Screen.EditService(Service(2, 1, "Bujías", day, 1000, 500, "Nota", listOf("a.jpg"))),
             Screen.EditRefuel(refuel), Screen.EditRefuel(null, RefuelDraft("Repsol", 1_499, Fuel.G95), camera = true),
+            Screen.EditRefuel(null, RefuelDraft(fuel = Fuel.ELECTRIC)),
             Screen.EditPlan(null), Screen.EditDeadline(null),
         )) assertEquals(screen, Json.decodeFromString<Screen>(Json.encodeToString<Screen>(screen)))
     }

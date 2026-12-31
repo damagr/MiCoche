@@ -40,8 +40,8 @@ private const val MAX_PHOTOS = 4
 
 fun Refuel.summary() = listOfNotNull(
     km(km),
-    liters(ml),
-    pricePerLiter(milliPrice),
+    quantity(),
+    unitPrice(),
     if (full) null else "parcial",
     station.ifEmpty { null },
 ).joinToString(" · ")
@@ -55,6 +55,9 @@ private val AmountsSaver = listSaver<Amounts, Any>(
         )
     },
 )
+
+/** Un híbrido enchufable suele repetir: lo último que se le echó. */
+private fun Vehicle.usualFuel(refuels: List<Refuel>) = refuels.lastOrNull()?.fuel?.takeIf { plugIn && it in motor.fuels }
 
 @Composable
 fun RefuelForm(
@@ -72,13 +75,14 @@ fun RefuelForm(
     var amounts by rememberSaveable(stateSaver = AmountsSaver) {
         mutableStateOf(
             refuel?.let(Amounts::of)
-                ?: draft?.let { Amounts().type(Amount.PRICE, scaledText(it.price, 3)) }
+                ?: draft?.price?.let { Amounts().type(Amount.PRICE, scaledText(it, 3)) }
                 ?: Amounts(),
         )
     }
     var full by rememberSaveable { mutableStateOf(refuel?.full ?: true) }
     var missed by rememberSaveable { mutableStateOf(refuel?.missed ?: false) }
-    var fuel by rememberSaveable { mutableStateOf(refuel?.fuel ?: draft?.fuel ?: vehicle.fuel) }
+    var fuel by rememberSaveable { mutableStateOf(refuel?.fuel ?: draft?.fuel ?: vehicle.usualFuel(refuels).takeUnless { startCamera } ?: vehicle.fuel) }
+    var cameraOpened by rememberSaveable { mutableStateOf(false) }
     var station by rememberSaveable { mutableStateOf((refuel?.station ?: draft?.station).orEmpty()) }
     var notes by rememberSaveable { mutableStateOf(refuel?.notes.orEmpty()) }
 
@@ -90,12 +94,21 @@ fun RefuelForm(
     val ml = amounts.value(Amount.LITERS)
     val price = amounts.value(Amount.PRICE)
     val total = amounts.value(Amount.TOTAL)
+    val electric = fuel.energy == Energy.ELECTRICITY
+    // Solo las recargas pueden ser gratis.
+    val complete = kmValue != null && ml != null && price != null && total != null && (electric || price > 0 && total > 0)
+    // El que ya tiene puede no ser de los del coche, si se le ha cambiado el motor.
+    val fuels = (vehicle.motor.fuels + listOfNotNull(refuel?.fuel, draft?.fuel)).distinct()
+    val mixed = fuels.distinctBy { it.energy }.size > 1
 
     SubScreen(
-        if (refuel == null) "Nuevo repostaje" else "Editar repostaje",
+        when {
+            refuel != null -> if (electric) "Editar recarga" else "Editar repostaje"
+            else -> if (electric) "Nueva recarga" else "Nuevo repostaje"
+        },
         onBack,
         onSave = {
-            if (kmValue != null && ml != null && price != null && total != null) {
+            if (complete) {
                 val base = refuel ?: Refuel(
                     vehicleId = vehicle.id, date = date, km = kmValue, ml = ml, milliPrice = price, cents = total, fuel = fuel,
                 )
@@ -114,11 +127,14 @@ fun RefuelForm(
                 )
             }
         },
-        canSave = kmValue != null && ml != null && price != null && total != null,
+        canSave = complete,
         onDelete = refuel?.let { { onDelete(it) } },
     ) {
-        if (refuel == null) {
-            PhotoButtons(startCamera, { day -> refuels.lastOrNull { it.date <= day }?.km ?: vehicle.initialKm }) { data ->
+        // Lo primero: de ello dependen las unidades.
+        if (mixed) Choice("Qué has cargado", fuel, fuels, Fuel::label) { fuel = it }
+        // El lector solo entiende surtidores y tiques de gasolinera.
+        if (refuel == null && !electric) {
+            PhotoButtons(startCamera && !cameraOpened, { cameraOpened = true }, { day -> refuels.lastOrNull { it.date <= day }?.km ?: vehicle.initialKm }) { data ->
                 data.receipt?.takeUnless { it.isEmpty }?.let { receipt ->
                     val read = mapOf(Amount.LITERS to receipt.ml, Amount.PRICE to receipt.milliPrice, Amount.TOTAL to receipt.cents)
                     // El precio de la gasolinera elegida sirve si en la foto no se lee.
@@ -146,23 +162,30 @@ fun RefuelForm(
             isError = kmValue?.let { kmWarning(refuels, refuel?.id ?: 0, date, it) } != null,
         )
         Field(
-            "Litros", amounts[Amount.LITERS], { amounts = amounts.type(Amount.LITERS, it); amountsNote = "" },
-            keyboard = KeyboardType.Decimal, suffix = "L",
+            if (electric) "Energía" else "Litros", amounts[Amount.LITERS], { amounts = amounts.type(Amount.LITERS, it); amountsNote = "" },
+            keyboard = KeyboardType.Decimal, suffix = fuel.energy.unit,
         )
         Field(
             "Precio", amounts[Amount.PRICE], { amounts = amounts.type(Amount.PRICE, it); amountsNote = "" },
-            keyboard = KeyboardType.Decimal, suffix = "€/L",
+            keyboard = KeyboardType.Decimal, suffix = "€/${fuel.energy.unit}",
+            support = if (electric) "Pon 0 si ha sido gratis." else null,
         )
         Field(
             "Importe", amounts[Amount.TOTAL], { amounts = amounts.type(Amount.TOTAL, it); amountsNote = "" },
             keyboard = KeyboardType.Decimal, suffix = "€",
-            support = amounts.mismatch?.let { "Litros × precio son ${euros(it)}. Se guardará el importe que has escrito." }
+            support = amounts.mismatch?.let { "${if (electric) "kWh" else "Litros"} × precio son ${euros(it)}. Se guardará el importe que has escrito." }
                 ?: amountsNote.ifEmpty { null },
         )
-        SwitchRow("Depósito lleno", full) { full = it }
-        SwitchRow("Me faltó apuntar algún repostaje anterior", missed) { missed = it }
-        Choice("Combustible", fuel, Fuel.entries, Fuel::label) { fuel = it }
-        Field("Gasolinera", station, { station = it })
+        SwitchRow(if (electric) "Carga completa" else "Depósito lleno", full) { full = it }
+        if (electric) {
+            Text(
+                "Al 100 % o hasta tu límite de siempre, por ejemplo el 80 %. El consumo se calcula entre cargas completas.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        SwitchRow(if (electric) "Me faltó apuntar alguna recarga anterior" else "Me faltó apuntar algún repostaje anterior", missed) { missed = it }
+        if (!mixed && fuels.size > 1) Choice("Combustible", fuel, fuels, Fuel::label) { fuel = it }
+        Field(if (electric) "Punto de carga" else "Gasolinera", station, { station = it })
         Field("Notas", notes, { notes = it })
     }
 }
@@ -172,13 +195,12 @@ fun RefuelForm(
  * cuadro; si solo se hace una, se lee esa. Con [startCamera] la cámara se abre nada más entrar.
  */
 @Composable
-private fun PhotoButtons(startCamera: Boolean, lastKm: (LocalDate) -> Int?, onRead: (PhotoData) -> Unit) {
+private fun PhotoButtons(startCamera: Boolean, onStarted: () -> Unit, lastKm: (LocalDate) -> Int?, onRead: (PhotoData) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var reading by remember { mutableStateOf(false) }
     var status by rememberSaveable { mutableStateOf("") }
     var shot by rememberSaveable { mutableIntStateOf(0) }
-    var started by rememberSaveable { mutableStateOf(false) }
 
     fun read(images: List<Uri>) {
         reading = true
@@ -225,8 +247,8 @@ private fun PhotoButtons(startCamera: Boolean, lastKm: (LocalDate) -> Int?, onRe
         }
     }
     LaunchedEffect(Unit) {
-        if (startCamera && !started) {
-            started = true
+        if (startCamera) {
+            onStarted()
             takePhoto(0)
         }
     }

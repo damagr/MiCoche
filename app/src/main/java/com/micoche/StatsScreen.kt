@@ -36,7 +36,7 @@ private val MONTH_SHORT = DateTimeFormatter.ofPattern("MMM", SPAIN)
 private const val LAST_YEAR = -1
 private const val ALL = 0
 
-fun consumptionText(per100: Double) = number(per100, 2) + " l/100 km"
+fun consumptionText(per100: Double, energy: Energy) = number(per100, 2) + " " + energy.per100
 
 @Composable
 fun StatsScreen(garage: Garage, padding: PaddingValues) {
@@ -54,6 +54,8 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
     val refuels = remember(garage, period) { garage.refuels.filter { inPeriod(it.date) } }
     // Se calcula con todo y luego se filtra: el primero del periodo necesita el depósito lleno anterior.
     val consumption = remember(garage, period) { consumptions(garage.refuels).filter { inPeriod(it.date) } }
+    // Además de lo que gasta el coche, lo que haya apuntado de antes de cambiarle el combustible.
+    val energies = remember(garage) { (garage.vehicles.first().energies + garage.refuels.map { it.fuel.energy }).distinct().sorted() }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
@@ -65,7 +67,7 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
             years.asReversed().forEach { FilterChip(period == it.year, { chosen = it.year }, { Text(it.year.toString()) }) }
         }
         if (years.isEmpty()) {
-            Empty("Cuando apuntes repostajes o mantenimientos verás aquí tus gastos y consumos.")
+            Empty("Cuando apuntes ${if (Energy.FUEL in energies) "repostajes" else "recargas"} o mantenimientos verás aquí tus gastos y consumos.")
             return@Column
         }
         if (year != null) {
@@ -74,35 +76,51 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
                 Tile("Distancia", number(year.km.toDouble(), 0), "km", Modifier.weight(1f))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile("Consumo medio", consumption.average()?.let { number(it, 2) }, "l/100 km", Modifier.weight(1f))
-            Tile("Combustible por km", fuelCostPerKm(refuels)?.let { number(it, 1) }, "céntimos", Modifier.weight(1f))
+        energies.forEach { energy ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Tile("Consumo medio", consumption.filter { it.energy == energy }.average()?.let { number(it, 2) }, energy.per100, Modifier.weight(1f))
+                Tile(
+                    "Precio medio", averagePrice(refuels.filter { it.fuel.energy == energy })?.let { number(it / 1000.0, 3) },
+                    "€/${energy.unit}", Modifier.weight(1f),
+                )
+            }
+        }
+        if (energies.size > 1) {
+            Text(
+                "Cada consumo se reparte entre todos los km, los hechos con combustible y los hechos con electricidad.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile("Precio medio", averagePrice(refuels)?.let { number(it / 1000.0, 3) }, "€/L", Modifier.weight(1f))
+            Tile("${energies.singleOrNull()?.label ?: "Energía"} por km", fuelCostPerKm(refuels)?.let { number(it, 1) }, "céntimos", Modifier.weight(1f))
             Tile("Distancia al mes", kmPerMonth(refuels)?.let { number(it.toDouble(), 0) }, "km", Modifier.weight(1f))
         }
 
         val all = remember(garage) { expenses(garage, today) }
         val spent = remember(garage, period) {
             val chosenOnes = all.filter { inPeriod(it.date) }
-            SpendKind.entries.map { kind -> kind to chosenOnes.filter { it.kind == kind }.sumOf { it.cents } }
+            val unused = listOfNotNull(SpendKind.FUEL.takeIf { Energy.FUEL !in energies }, SpendKind.ELECTRICITY.takeIf { Energy.ELECTRICITY !in energies })
+            (SpendKind.entries - unused.toSet()).map { kind -> kind to chosenOnes.filter { it.kind == kind }.sumOf { it.cents } }
         }
         SpendPanel(spent)
 
         fun axis(date: LocalDate) = if (period != ALL) date.format(MONTH_SHORT) else date.year.toString()
-        if (consumption.size > 1) {
+        energies.forEach { energy ->
+            val list = consumption.filter { it.energy == energy }
+            if (list.size < 2) return@forEach
             ChartCard(
-                "Consumo",
-                consumption.map { ChartPoint(it.date.toEpochDay().toDouble(), it.per100, it.date.pretty(), axis(it.date)) },
-                bars = false, format = ::consumptionText, axis = { number(it, 1) },
+                if (energies.size > 1) "Consumo de ${energy.label.lowercase()}" else "Consumo",
+                list.map { ChartPoint(it.date.toEpochDay().toDouble(), it.per100, it.date.pretty(), axis(it.date)) },
+                bars = false, format = { consumptionText(it, energy) }, axis = { number(it, 1) },
             )
         }
-        if (refuels.size > 1) {
+        energies.forEach { energy ->
+            val list = refuels.filter { it.fuel.energy == energy }
+            if (list.size < 2) return@forEach
             ChartCard(
-                "Precio del litro",
-                refuels.map { ChartPoint(it.date.toEpochDay().toDouble(), it.milliPrice / 1000.0, it.date.pretty(), axis(it.date)) },
-                bars = false, format = { number(it, 3) + " €/L" }, axis = { number(it, 2) },
+                if (energy == Energy.FUEL) "Precio del litro" else "Precio del kWh",
+                list.map { ChartPoint(it.date.toEpochDay().toDouble(), it.milliPrice / 1000.0, it.date.pretty(), axis(it.date)) },
+                bars = false, format = { number(it, 3) + " €/${energy.unit}" }, axis = { number(it, 2) },
             )
         }
         fun spend(expenses: List<Expense>) = if (period != ALL) {
@@ -126,10 +144,10 @@ fun StatsScreen(garage: Garage, padding: PaddingValues) {
         SectionTitle("Resumen por años")
         Panel(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                YearRow("Año", "km", "Litros", "Gasto")
+                YearRow("Año", "km", energies.map { if (it == Energy.FUEL) "Litros" else "kWh" }, "Gasto")
                 HorizontalDivider()
                 years.asReversed().forEach {
-                    YearRow(it.year.toString(), number(it.km.toDouble(), 0), number(it.ml / 1000.0, 0), euros(it.cents))
+                    YearRow(it.year.toString(), number(it.km.toDouble(), 0), energies.map { energy -> number((it.amounts[energy] ?: 0) / 1000.0, 0) }, euros(it.cents))
                 }
             }
         }
@@ -170,11 +188,11 @@ private fun SpendPanel(spent: List<Pair<SpendKind, Int>>) {
 }
 
 @Composable
-private fun YearRow(year: String, km: String, liters: String, spend: String) {
+private fun YearRow(year: String, km: String, amounts: List<String>, spend: String) {
     Row {
         Text(year, Modifier.weight(1f))
         Text(km, Modifier.weight(1.2f), textAlign = TextAlign.End)
-        Text(liters, Modifier.weight(1.2f), textAlign = TextAlign.End)
+        amounts.forEach { Text(it, Modifier.weight(1.2f), textAlign = TextAlign.End) }
         Text(spend, Modifier.weight(1.8f), textAlign = TextAlign.End)
     }
 }

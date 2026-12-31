@@ -4,6 +4,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 
+/** [LITERS] son kWh en una recarga. */
 enum class Amount(val decimals: Int) { LITERS(3), PRICE(3), TOTAL(2) }
 
 fun totalCents(ml: Int, milliPrice: Int): Int =
@@ -16,7 +17,8 @@ fun totalCents(ml: Int, milliPrice: Int): Int =
 data class Amounts(val texts: Map<Amount, String> = emptyMap(), val typed: Set<Amount> = emptySet()) {
     operator fun get(amount: Amount) = texts[amount].orEmpty()
 
-    fun value(amount: Amount) = parseScaled(this[amount], amount.decimals)?.takeIf { it > 0 }
+    /** Una recarga puede ser gratis, así que el precio y el importe admiten el cero. */
+    fun value(amount: Amount) = parseScaled(this[amount], amount.decimals)?.takeIf { it > 0 || amount != Amount.LITERS }
 
     fun type(amount: Amount, text: String): Amounts {
         val typed = if (text.isBlank()) typed - amount else typed + amount
@@ -32,7 +34,7 @@ data class Amounts(val texts: Map<Amount, String> = emptyMap(), val typed: Set<A
         val price = value(Amount.PRICE)?.toBigDecimal()
         val total = value(Amount.TOTAL)?.toBigDecimal()?.multiply(BigDecimal(10_000))
         val result = when (target) {
-            Amount.LITERS -> total?.divide(price ?: return null, 0, RoundingMode.HALF_UP)
+            Amount.LITERS -> total?.divide(price?.takeIf { it.signum() > 0 } ?: return null, 0, RoundingMode.HALF_UP)
             Amount.PRICE -> total?.divide(ml ?: return null, 0, RoundingMode.HALF_UP)
             Amount.TOTAL -> ml?.multiply(price ?: return null)?.divide(BigDecimal(10_000), 0, RoundingMode.HALF_UP)
         }

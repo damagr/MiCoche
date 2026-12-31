@@ -87,7 +87,7 @@ fun StationsScreen(vm: CarViewModel, carFuel: Fuel, padding: PaddingValues) {
                 if (state.list != null) {
                     // Manda en el orden y en el precio grande; las tarjetas enseñan todos los demás.
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Fuel.entries.forEach { FilterChip(fuel == it, { fuel = it }, { Text(it.label) }) }
+                        Fuel.entries.filter { it.energy == Energy.FUEL }.forEach { FilterChip(fuel == it, { fuel = it }, { Text(it.label) }) }
                     }
                     if (state.here != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

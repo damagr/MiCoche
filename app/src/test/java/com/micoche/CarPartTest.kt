@@ -8,11 +8,11 @@ class CarPartTest {
     @Test fun parteDeCadaMantenimiento() {
         mapOf(
             "Aceite y filtro" to CarPart.ENGINE, "Filtro de aire" to CarPart.ENGINE, "Filtro de habitáculo" to CarPart.CABIN,
-            "Bujías" to CarPart.ENGINE, "Cadena" to CarPart.ENGINE, "Líquido de frenos" to CarPart.BRAKES, "Neumáticos" to CarPart.TYRES,
+            "Bujías" to CarPart.ENGINE, "Cadena" to CarPart.ENGINE, "Batería" to CarPart.ENGINE, "Líquido de frenos" to CarPart.BRAKES, "Neumáticos" to CarPart.TYRES,
             "Suspensión" to CarPart.AXLES, "Limpiaparabrisas" to CarPart.WIPERS, "Faros y luces" to CarPart.LIGHTS,
             "Cambio de RUEDA" to CarPart.TYRES, "Pastillas de freno" to CarPart.BRAKES,
         ).forEach { (text, part) -> assertEquals(text, part, CarPart.of(text)) }
-        listOf("Revisión general", "Reparación", "ITV", "", "Ejemplo").forEach { assertNull(it, CarPart.of(it)) }
+        listOf("Revisión general", "Reparación", "Batería de tracción", "Toma de carga", "ITV", "", "Ejemplo").forEach { assertNull(it, CarPart.of(it)) }
         assertEquals(CarEnd.FRONT, CarEnd.of("Neumáticos delanteros"))
         assertEquals(CarEnd.REAR, CarEnd.of("Pastillas de freno TRASERAS"))
         listOf("Neumáticos", "Delanteros y traseros").forEach { assertNull(it, CarEnd.of(it)) }

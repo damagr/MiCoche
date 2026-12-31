@@ -62,12 +62,19 @@ class ImportTest {
         listOf(Parking(3, 39.1, -0.2, LocalDateTime.of(2026, 1, 1, 10, 0), "Planta 2")),
     )
 
+    @Test fun copiaAnteriorALosElectricos() {
+        val old = writeBackup(garage).replace("\"version\": 8", "\"version\": 7")
+            .replace(Regex(""""plugIn": false,\s*"""), "").replace(Regex(""""batteryWh": null,\s*"""), "")
+        assertEquals(false, "plugIn" in old || "batteryWh" in old)
+        assertEquals(garage, readBackup(old))
+    }
+
     @Test fun copiaDeIdaYVuelta() = assertEquals(garage, readBackup(writeBackup(garage)))
 
     @Test fun rechazaCopiasDañadas() {
         val text = writeBackup(garage)
         listOf(
-            "", "{}", text.dropLast(20), text.replace("\"version\": 7", "\"version\": 99"),
+            "", "{}", text.dropLast(20), text.replace("\"version\": 8", "\"version\": 99"),
             text.replace("2026-01-02", "2026-13-02"), text.replace("\"vehicleId\": 3", "\"vehicleId\": 4"),
         ).forEach { assertThrows(it.take(40), ImportException::class.java) { readBackup(it) } }
     }

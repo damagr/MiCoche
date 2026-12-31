@@ -21,6 +21,8 @@ fun number(value: Double, decimals: Int): String = NumberFormat.getNumberInstanc
 fun euros(cents: Int) = number(cents / 100.0, 2) + " €"
 fun liters(ml: Int) = number(ml / 1000.0, 2) + " L"
 fun pricePerLiter(milli: Int) = number(milli / 1000.0, 3) + " €/L"
+fun Refuel.quantity() = number(ml / 1000.0, 2) + " " + fuel.energy.unit
+fun Refuel.unitPrice() = number(milliPrice / 1000.0, 3) + " €/" + fuel.energy.unit
 fun km(value: Int) = number(value.toDouble(), 0) + " km"
 
 /** "43,02" con 3 decimales -> 43020. Admite coma o punto; null si no es un número positivo. */

@@ -49,9 +49,17 @@ fun HomeScreen(vm: CarViewModel, garage: Garage, padding: PaddingValues, open: (
                 if (state.failed) "No se ha podido descargar. Toca para reintentarlo." else "Hay una versión nueva.",
             ) { if (!state.downloading) vm.installUpdate() }
         }
-        Button({ open(Screen.EditRefuel(null, camera = true)) }, Modifier.fillMaxWidth()) {
-            AppIcon(R.drawable.ic_camera, null)
-            Text("Repostar con fotos", Modifier.padding(start = 8.dp))
+        if (Energy.FUEL in vehicle.energies) {
+            Button({ open(Screen.EditRefuel(null, camera = true)) }, Modifier.fillMaxWidth()) {
+                AppIcon(R.drawable.ic_camera, null)
+                Text("Repostar con fotos", Modifier.padding(start = 8.dp))
+            }
+        }
+        if (Energy.ELECTRICITY in vehicle.energies) {
+            Button({ open(Screen.EditRefuel(null, RefuelDraft(fuel = Fuel.ELECTRIC))) }, Modifier.fillMaxWidth()) {
+                AppIcon(R.drawable.ic_bolt, null)
+                Text("Apuntar recarga", Modifier.padding(start = 8.dp))
+            }
         }
         val deadlines = garage.deadlines.filter { it.urgency(today) != Urgency.OK || it.paymentSoon(today) != null }
         val services = nextServices(garage, today).filter { it.urgency != Urgency.OK }
@@ -62,7 +70,7 @@ fun HomeScreen(vm: CarViewModel, garage: Garage, padding: PaddingValues, open: (
         }
         ParkingCard(vm, vehicle, garage.parkings.firstOrNull())
         garage.refuels.lastOrNull()?.let {
-            SectionTitle("Último repostaje")
+            SectionTitle(if (it.fuel.energy == Energy.FUEL) "Último repostaje" else "Última recarga")
             ItemCard(it.date.pretty(), euros(it.cents), it.summary()) { open(Screen.EditRefuel(it)) }
         }
     }

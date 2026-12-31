@@ -66,7 +66,7 @@ fun FuelioPreview(export: FuelioExport, onBack: () -> Unit, onImport: (Fuel) -> 
             Text("Del ${refuels.minOf { it.date }.pretty()} al ${refuels.maxOf { it.date }.pretty()}")
             Text("${liters(refuels.sumOf { it.ml })} · ${euros(refuels.sumOf { it.cents })}")
         }
-        Choice("Combustible de estos repostajes", fuel, Fuel.entries, Fuel::label) { fuel = it }
+        Choice("Combustible de estos repostajes", fuel, Fuel.entries.filter { it.energy == Energy.FUEL }, Fuel::label) { fuel = it }
         Button({ onImport(fuel) }, Modifier.fillMaxWidth()) { Text("Importar") }
     }
 }

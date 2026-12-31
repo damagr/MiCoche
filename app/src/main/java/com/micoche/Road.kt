@@ -141,7 +141,10 @@ fun RefuelRoad(garage: Garage, padding: PaddingValues, onOpen: (Refuel) -> Unit)
     val refuels = remember(garage) { garage.refuels.asReversed() }
     val consumption = remember(garage) { consumptions(garage.refuels).associateBy { it.refuelId } }
     if (refuels.isEmpty()) {
-        Box(Modifier.padding(padding)) { Empty("Aún no hay repostajes. Añade el primero con el botón +.") }
+        Box(Modifier.padding(padding)) { Empty(
+            if (Energy.FUEL in vehicle.energies) "Aún no hay repostajes. Añade el primero con el botón +."
+            else "Aún no hay recargas. Añade la primera con el botón +.",
+        ) }
         return
     }
     val state = rememberLazyListState()
@@ -164,7 +167,8 @@ fun RefuelRoad(garage: Garage, padding: PaddingValues, onOpen: (Refuel) -> Unit)
         contentPadding = padding,
     ) {
         itemsIndexed(refuels, key = { _, refuel -> refuel.id }) { index, refuel ->
-            val previous = refuels.getOrNull(index + 1)
+            // En un híbrido enchufable, la anterior de lo mismo: es desde donde se cuenta el consumo.
+            val previous = refuels.subList(index + 1, refuels.size).find { it.fuel.energy == refuel.fuel.energy }
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 104.dp)
                     .drawBehind {
@@ -191,13 +195,13 @@ fun RefuelRoad(garage: Garage, padding: PaddingValues, onOpen: (Refuel) -> Unit)
                     }
                     Text(km(refuel.km), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        listOfNotNull(liters(refuel.ml), pricePerLiter(refuel.milliPrice), if (refuel.full) null else "parcial")
+                        listOfNotNull(refuel.quantity(), refuel.unitPrice(), if (refuel.full) null else "parcial")
                             .joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     listOfNotNull(
                         previous?.let { refuel.km - it.km }?.takeIf { it > 0 }?.let { "+${km(it)}" },
-                        consumption[refuel.id]?.let { consumptionText(it.per100) },
+                        consumption[refuel.id]?.let { consumptionText(it.per100, it.energy) },
                     ).takeIf { it.isNotEmpty() }?.let {
                         Text(it.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     }

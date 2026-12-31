@@ -48,9 +48,9 @@ sealed interface Screen {
     @Serializable data class ImportFuelio(val export: FuelioExport) : Screen
 }
 
-/** Datos con los que empieza un repostaje nuevo. */
+/** Datos con los que empieza un repostaje nuevo o una recarga. */
 @Serializable
-data class RefuelDraft(val station: String, val price: Int, val fuel: Fuel)
+data class RefuelDraft(val station: String = "", val price: Int? = null, val fuel: Fuel)
 
 /** Lo último que se buscó en gasolineras, para repetirlo al volver a abrir la app. */
 enum class StationSearch { NEARBY, PROVINCE, FAVORITES }

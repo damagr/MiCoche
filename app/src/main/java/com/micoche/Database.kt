@@ -31,12 +31,27 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-enum class Fuel(val label: String) {
+enum class Energy(val label: String, val unit: String, val per100: String) {
+    FUEL("Combustible", "L", "l/100 km"),
+    ELECTRICITY("Electricidad", "kWh", "kWh/100 km"),
+}
+
+enum class Fuel(val label: String, val energy: Energy = Energy.FUEL) {
     G95("Gasolina 95"),
     G98("Gasolina 98"),
     DIESEL("Diésel"),
     DIESEL_PREMIUM("Diésel premium"),
     GLP("GLP"),
+    ELECTRIC("Electricidad", Energy.ELECTRICITY),
+}
+
+/** Lo que mueve al coche; decide qué se le puede echar. No se guarda: sale de [Vehicle.fuel] y [Vehicle.plugIn]. */
+enum class Motor(val label: String, val fuels: List<Fuel>) {
+    COMBUSTION("Combustión o híbrido sin enchufe", listOf(Fuel.G95, Fuel.G98, Fuel.DIESEL, Fuel.DIESEL_PREMIUM)),
+    // Los de gas arrancan con gasolina y llevan los dos depósitos.
+    GAS("Gas (GLP)", listOf(Fuel.GLP, Fuel.G95, Fuel.G98)),
+    PLUG_IN("Híbrido enchufable", COMBUSTION.fuels + Fuel.ELECTRIC),
+    ELECTRIC("Eléctrico", listOf(Fuel.ELECTRIC)),
 }
 
 enum class CarColor(val label: String, val hex: String) {
@@ -86,6 +101,9 @@ data class Vehicle(
     val plate: String = "",
     val tankMl: Int? = null,
     val fuel: Fuel = Fuel.G95,
+    /** Híbrido enchufable: gasta [fuel] y también electricidad. */
+    @ColumnInfo(defaultValue = "0") val plugIn: Boolean = false,
+    val batteryWh: Int? = null,
     @ColumnInfo(defaultValue = "WHITE") val color: CarColor = CarColor.WHITE,
     @ColumnInfo(defaultValue = "HATCHBACK") val type: VehicleType = VehicleType.HATCHBACK,
     /** Los que tenía al empezar a usar la app. */
@@ -93,9 +111,20 @@ data class Vehicle(
     /** Modelo 3D elegido a mano: id del catálogo o [VehicleType.file]. Null para el que corresponda. */
     val look: String? = null,
     val guid: String? = null,
-)
+) {
+    val motor get() = when {
+        fuel == Fuel.ELECTRIC -> Motor.ELECTRIC
+        plugIn -> Motor.PLUG_IN
+        fuel == Fuel.GLP -> Motor.GAS
+        else -> Motor.COMBUSTION
+    }
+    val energies get() = motor.fuels.map { it.energy }.distinct()
+}
 
-/** Las cantidades son enteros: mililitros, milésimas de euro por litro y céntimos pagados. */
+/**
+ * Repostaje o recarga. Las cantidades son enteros: mililitros, milésimas de euro por litro y céntimos pagados.
+ * Con electricidad, [ml] son Wh y [milliPrice] milésimas de euro por kWh.
+ */
 @Entity(
     foreignKeys = [ForeignKey(Vehicle::class, ["id"], ["vehicleId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("vehicleId"), Index("guid", unique = true)],
@@ -353,9 +382,16 @@ private val ADD_PARENT = object : Migration(6, 7) {
     }
 }
 
+private val ADD_PLUG_IN = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Vehicle ADD COLUMN plugIn INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Vehicle ADD COLUMN batteryWh INTEGER")
+    }
+}
+
 @Database(
     entities = [Vehicle::class, Refuel::class, Service::class, ServicePlan::class, Deadline::class, Parking::class],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -368,7 +404,7 @@ abstract class CarDatabase : RoomDatabase() {
         /** Una sola instancia: la comparten la pantalla y los avisos en segundo plano. */
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, CarDatabase::class.java, "micoche.db")
-                .addMigrations(ADD_COLOR, ADD_TYPE, ADD_START_AND_PAYMENTS, ADD_PHOTOS, ADD_LOOK, ADD_PARENT).build().also { instance = it }
+                .addMigrations(ADD_COLOR, ADD_TYPE, ADD_START_AND_PAYMENTS, ADD_PHOTOS, ADD_LOOK, ADD_PARENT, ADD_PLUG_IN).build().also { instance = it }
         }
     }
 }
